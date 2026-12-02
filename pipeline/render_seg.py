@@ -112,46 +112,85 @@ def comp_chunks(chunks):
         enc.stdin.close(); enc.wait(); print(f'chunk {c} ({c*2}-{c*2+2}s) {time.time()-t0:.1f}s', flush=True)
     src_.close()
 
-def tpl_frames(fs):
-    """decode template-export frames (tpl.mp4 frame numbers) to BGR"""
-    out = []
-    for f in fs:
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{f / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', '1',
-                              '-vf', 'scale=in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
-        out.append(np.frombuffer(raw, np.uint8).reshape(OUT_H, OUT_W, 3))
-    return out
+XF_IN, XF_OUT = 30, 16        # frames of cross-blend before tpl_a (template -> compositor) and after tpl_b (compositor -> template)
+
+def comp_yuv(frames, clip0):
+    """compositor frames for these timeline frames, converted to I420 by ffmpeg exactly as the compositor chunks are
+    (a writer thread feeds ffmpeg while the caller reads, so the pipes can't deadlock)"""
+    import threading
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-',
+                          '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=10**8)
+    def feed():
+        s_ = Sources(e2a((frames[0] - clip0) / FPS))
+        try:
+            for F in frames: p.stdin.write(comp_frame(s_, F - clip0).tobytes())
+        finally:
+            s_.close(); p.stdin.close()
+    th = threading.Thread(target=feed, daemon=True); th.start()
+    for F in frames:
+        buf = p.stdout.read(FS420)
+        yield F, np.frombuffer(buf, np.uint8)
+    th.join(); p.wait()
+
+FS420 = OUT_W * OUT_H * 3 // 2
+def tpl_lut():
+    if not os.path.exists(B('tpl_color.json')): return []
+    d = json.load(open(B('tpl_color.json')))
+    return ['-vf', f"lutyuv=y='clip(val+{d['dy']:.3f},0,255)':u='clip(val+{d['du']:.3f},0,255)':v='clip(val+{d['dv']:.3f},0,255)'"]
+
+def tpl_reader(f0, lut=True):
+    return subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4')] + (tpl_lut() if lut else []) +
+                            ['-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'], stdout=subprocess.PIPE, bufsize=10**8)
+def read420(p):
+    buf = p.stdout.read(FS420); return np.frombuffer(buf, np.uint8) if len(buf) == FS420 else None
 
 def match():
-    """The template draws the clip through Chrome's own colour conversion, so its frames sit 1-2 levels off the compositor's.
-    Fit a per-channel gain + offset (template -> compositor) on frames both render from the same footage just inside each
-    boundary, and save build/tpl_color.json; tpl_chunk applies it so the joins don't flicker."""
-    bd = bounds(); X, Y = [], []
-    pairs = [(F, F, F - bd['clip0']) for F in range(bd['tpl_a'] - 40, bd['tpl_a'], 4)]                  # (timeline, tpl frame, clip frame)
-    outro0 = int(next(r for r in bd['short_layout']['items'] if r['kind'] == 'outro')['start'] * 60) + bd['shift'] if 'short_layout' in bd else bd['tpl_b'] + 12
-    pairs += [(F, F - bd['shift'], F - bd['clip0']) for F in range(bd['tpl_b'], min(outro0 - 2, bd['tpl_b'] + 16), 4)]   # before the outro reveal
-    for F, ft, n in pairs:
-        t = cv2.resize(tpl_frames([ft])[0], (960, 540), interpolation=cv2.INTER_AREA).reshape(-1, 3).astype(float)
-        s_ = Sources(e2a(n / FPS)); cf = cv2.resize(comp_frame(s_, n), (960, 540), interpolation=cv2.INTER_AREA).reshape(-1, 3).astype(float); s_.close()
-        X.append(t); Y.append(cf)
-    X, Y = np.vstack(X), np.vstack(Y)
-    gain, off = [], []
-    for ch in range(3):
-        a_, b_ = np.polyfit(X[:, ch], Y[:, ch], 1); gain.append(float(a_)); off.append(float(b_))
-    before = np.abs(X - Y).mean(0); after = np.abs(X * gain + off - Y).mean(0)
-    json.dump({'bgr_gain': gain, 'bgr_offset': off}, open(B('tpl_color.json'), 'w'))
-    print('tpl colour match BGR gain', np.round(gain, 4), 'offset', np.round(off, 2), '| mean abs diff', before.round(2), '->', after.round(2))
+    """The template draws the clip through Chrome's colour conversion, so its frames sit 1-2 levels off the compositor's.
+    Compare both renders of the same footage just inside each join, in the encoded YUV domain, and save per-plane offsets
+    (build/tpl_color.json) that the template chunks apply with lutyuv (no RGB round trip)."""
+    bd = bounds(); d = []; ny = OUT_W * OUT_H; nu = ny // 4
+    for g in (list(range(bd['tpl_a'] - XF_IN, bd['tpl_a'])), list(range(bd['tpl_b'], bd['tpl_b'] + XF_OUT))):
+        rd = tpl_reader(g[0] if g[0] < bd['tpl_a'] else g[0] - bd['shift'], lut=False)
+        for F, c in comp_yuv(g, bd['clip0']):
+            t = read420(rd)
+            if (F - g[0]) % 3: continue
+            d.append([c[:ny].mean() - t[:ny].astype(float).mean(), c[ny:ny + nu].mean() - t[ny:ny + nu].astype(float).mean(),
+                      c[ny + nu:].mean() - t[ny + nu:].astype(float).mean()])
+        rd.kill()
+    d = np.array(d).mean(0)
+    json.dump({'dy': float(d[0]), 'du': float(d[1]), 'dv': float(d[2])}, open(B('tpl_color.json'), 'w'))
+    print('template colour offsets (compositor - template), Y U V:', d.round(2))
+
+def yuv_encoder(path):
+    return subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-'] +
+                            X264 + ['-an', path], stdin=subprocess.PIPE)
 
 def tpl_chunk(c):
-    """template frames: timeline F < tpl_a comes from tpl frame F; F >= tpl_b from tpl frame F - shift"""
-    bd = bounds(); a = c * SEG; n = min(SEG, bd['n_tl'] - a)
+    """template frames: timeline F < tpl_a from tpl frame F; F >= tpl_b from tpl frame F - shift. The chunk that touches a
+    join cross-blends with the compositor's render of the same footage (smoothstep), so the switch can't be seen."""
+    bd = bounds(); a = c * SEG; n = min(SEG, bd['n_tl'] - a); t0 = time.time()
     f0 = a if a < bd['tpl_a'] else a - bd['shift']
-    t0 = time.time(); vf = []
-    if os.path.exists(B('tpl_color.json')):
-        cc = json.load(open(B('tpl_color.json'))); g, o = cc['bgr_gain'], cc['bgr_offset']   # B, G, R
-        lut = ':'.join(f"{k}='clip(val*{g[i]:.5f}+{o[i]:.3f},0,255)'" for k, i in (('r', 2), ('g', 1), ('b', 0)))
-        vf = ['-vf', f'scale=in_color_matrix=bt709:in_range=tv,format=rgb24,lutrgb={lut},scale=out_color_matrix=bt709:out_range=tv']
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', str(n), '-r', '60'] + vf + X264 + ['-an', B('segs', f'seg_{c:03d}.mp4')], check=True)
-    print(f'chunk {c} (template) {time.time()-t0:.1f}s', flush=True)
+    blend_in = a < bd['tpl_a'] <= a + n           # chunk ends at tpl_a: fade template -> compositor over its last XF_IN frames
+    blend_out = a == bd['tpl_b']                  # chunk starts at tpl_b: compositor -> template over its first XF_OUT frames
+    if not (blend_in or blend_out):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', str(n), '-r', '60'] + tpl_lut() + X264 +
+                       ['-an', B('segs', f'seg_{c:03d}.mp4')], check=True)
+    else:
+        rd = tpl_reader(f0); enc = yuv_encoder(B('segs', f'seg_{c:03d}.mp4'))
+        span = list(range(bd['tpl_a'] - XF_IN, bd['tpl_a'])) if blend_in else list(range(bd['tpl_b'], bd['tpl_b'] + XF_OUT))
+        comp = comp_yuv(span, bd['clip0'])
+        for F in range(a, a + n):
+            t = read420(rd)
+            if F in span:
+                w = (F - span[0] + 1) / len(span) if blend_in else 1 - (F - span[0]) / len(span)
+                w = w * w * (3 - 2 * w)
+                _, cy = next(comp)
+                t = (t.astype(np.float32) * (1 - w) + cy.astype(np.float32) * w + .5).astype(np.uint8)
+            enc.stdin.write(t.tobytes())
+        for _ in comp: pass
+        enc.stdin.close(); enc.wait(); rd.kill()
+    print(f'chunk {c} (template{", blended" if blend_in or blend_out else ""}) {time.time()-t0:.1f}s', flush=True)
 
 def render(chunks):
     os.makedirs(B('segs'), exist_ok=True); bd = bounds()
