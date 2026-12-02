@@ -25,7 +25,7 @@ Set `GC_PROJECT=/path/to/project` (or run from inside it). The scripts sit next 
 | 2 | `python3 analyze.py` | Screen events, clicks, speaker position (`camera.subject_x`), contact sheets in `build/qa/` | ~1 min |
 | 3 | edit `project.json` | Cuts, zooms, camera moves, dropped clicks, intro/tag/music/outro | Claude's decisions |
 | 4 | `python3 voice.py` | Voice: cuts, 12 ms fades, plain gain only. The template cleans it (once) | seconds |
-| 5 | `python3 cursor_path.py && node rig_sample.js` | Hybrid cursor; fails if presses miss the recorded clicks | seconds |
+| 5 | `python3 cursor_path.py && node rig_sample.js` | Hybrid cursor: the real mouse, exact and in lockstep with the screen, wherever anything is interactive; designed hops only through idle travel. Fails if presses miss the recorded clicks | seconds |
 | 6 | `python3 template.py mix` | Template layout + full audio mix (from a tiny proxy) | ~10 s |
 | 7 | `python3 render_seg.py frame 20 31 45` | Check stills straight from the compositor **before** rendering | seconds |
 | 8 | `python3 render_seg.py headtail` | Clip head + tail for the template | ~45 s |
@@ -59,6 +59,12 @@ H.264 High, 4K60, x264 `slow` CRF 17, bt709 tagged, 2 s closed GOPs, AAC 256k: a
 against the template's own 171 MB export (56–57 dB PSNR on template frames).
 
 ## Settings that came from review
+
+- Cursor precision: on the real path the cursor follows the log exactly (interpolated, 10 ms zero-lag smoothing, no
+  spring), shifted by `cursor_clock_offset` (+0.022 s on Cap, measured against a chart crosshair; analyze.py estimates it),
+  and drawn at the moment of the screen frame on screen. Measured against a chart crosshair: 4.6 px mean in the 4K
+  output at 2x zoom, against 45 px before. Real path = screen reacts near the mouse, any system cursor but the arrow,
+  or within 0.4 s of a press.
 
 - The voice is not processed here beyond cuts, fades and gain: the template already cleans every clip, and doing it
   twice (denoise, gate, compressor) made the voice sound much worse.

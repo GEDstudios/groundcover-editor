@@ -1,17 +1,26 @@
 """Hybrid cursor path (see the skill: 'The cursor over a screen recording: hybrid').
-Real mouse where the screen reacts to it (hover states, tooltips, crosshairs); designed straight Move-curve hops between
-rests everywhere else; clicks at the recorded times. Writes build/cursor_steps.json for rig_sample.js.
-Needs build/disp_g.npy from analyze.py.   python3 cursor_path.py"""
+The real mouse, exactly, wherever the screen reacts to it or it is on something interactive: hover states, tooltips and
+crosshairs near it, any system cursor other than the plain arrow (hand over links and buttons, I-beam, crosshair), and
+0.4 s around every press. Designed straight Move-curve hops between rests only through idle travel. Clicks at the
+recorded times. Writes build/cursor_steps.json for rig_sample.js.
+Needs build/disp_g.npy from analyze.py.   python3 cursor_path.py
+
+Clock: cursor.json and the screen recording don't share an exact clock. project.json 'cursor_clock_offset' is the time
+to add to a display frame's time to get the cursor-log time it shows (+0.022 s measured on Cap: a chart crosshair, drawn
+at the real mouse, matched the log to 2 px at that offset and drifted 21 px without it). analyze.py estimates it."""
 import json, os, numpy as np
 from plan import *
 B = lambda *a: os.path.join(PROJECT_DIR, 'build', *a)
 
 C = json.load(open(src('cursor')))
-MT = np.array([m['time_ms'] / 1000 for m in C['moves']])
+CLK = PJ.get('cursor_clock_offset', 0.022)
+SHIFT = DOFF - CLK                       # cursor-log time + SHIFT = abs time of the frame that shows it
+MT = np.array([m['time_ms'] / 1000 for m in C['moves']]) + SHIFT
 MX = np.array([m['x'] for m in C['moves']]); MY = np.array([m['y'] for m in C['moves']])
+MID = [str(m.get('cursor_id', '0')) for m in C['moves']]
 def raw_disp(t):
-    i = np.clip(np.searchsorted(MT, t, side='right') - 1, 0, len(MT) - 1)
-    return MX[i], MY[i]
+    """the logged mouse, linearly interpolated between samples (not held: holding lags up to a sample)"""
+    return float(np.interp(t, MT, MX)), float(np.interp(t, MT, MY))
 def raw_stage(t):
     x, y = raw_disp(t); u, v = disp_to_uv(x, y); return u * 1280, v * 720
 
@@ -29,21 +38,38 @@ for i in range(len(A) - 1):
     b0, b1 = int(max(0, py - 5)), int(min(GH, py + 5))
     band = (d[b0:b1] > 6).sum()
     if box >= 4 or band >= 40: react.append(ta)
-iv = []
-for t in react:
-    a, b = t - 0.2, t + 0.2
-    if iv and a - iv[-1][1] < 0.5: iv[-1][1] = b
+# interactive moments: any system cursor but the plain arrow (the most common id), and presses
+def arrow_ids():
+    """ids of the plain arrow: from project.json, else the Cap project's recording-meta.json (shape names), else '0'"""
+    if PJ.get('arrow_cursor_ids'): return set(map(str, PJ['arrow_cursor_ids']))
+    d = os.path.dirname(os.path.realpath(src('cursor')))
+    for _ in range(5):
+        m = os.path.join(d, 'recording-meta.json')
+        if os.path.exists(m):
+            cur = json.load(open(m)).get('cursors', {})
+            ids = {k for k, v in cur.items() if 'arrow' in str(v.get('shape', '')).lower()}
+            if ids: return ids
+        d = os.path.dirname(d)
+    return {'0'}
+ARROWS = arrow_ids(); print('plain-arrow cursor ids:', sorted(ARROWS))
+spans = [[t - 0.2, t + 0.2] for t in react]
+for i in range(len(MT) - 1):
+    if MID[i] not in ARROWS: spans.append([MT[i] - 0.15, MT[i + 1] + 0.15])
+for c in C['clicks']:
+    if c.get('down'): t = c['time_ms'] / 1000 + SHIFT; spans.append([t - 0.4, t + 0.4])
+spans.sort(); iv = []
+for a, b in spans:
+    if iv and a - iv[-1][1] < 0.5: iv[-1][1] = max(iv[-1][1], b)
     else: iv.append([a, b])
-print('reactive intervals:', [(round(a, 2), round(b, 2)) for a, b in iv])
+print('real-path intervals (reactive, interactive cursor, presses):', [(round(a, 2), round(b, 2)) for a, b in iv])
 
-# ---------- 2. real path, spring smoothed ----------
+# ---------- 2. real path: exact, with a 10 ms zero-lag smoothing against sensor jitter ----------
 HZ = 240; T_END = SEGS[-1][1] + 0.5
 ts = np.arange(0, T_END, 1 / HZ)
 raw = np.array([raw_stage(t) for t in ts])
-w = 26.0; pos = raw[0].copy(); vel = np.zeros(2); sm = np.zeros_like(raw)
-for i in range(len(ts)):
-    acc = w * w * (raw[i] - pos) - 2 * w * vel
-    vel += acc / HZ; pos += vel / HZ; sm[i] = pos
+k = np.exp(-0.5 * (np.arange(-6, 7) / (0.010 * HZ)) ** 2); k /= k.sum()       # symmetric Gaussian: no lag
+pad = np.pad(raw, ((6, 6), (0, 0)), mode='edge')
+sm = np.stack([np.convolve(pad[:, j], k, 'valid') for j in range(2)], 1)
 spd = np.r_[0, np.hypot(*np.diff(sm, axis=0).T) * HZ]
 def sm_at(t): return sm[min(len(ts) - 1, max(0, int(round(t * HZ))))]
 def spd_at(t): return spd[min(len(ts) - 1, max(0, int(round(t * HZ))))]
@@ -63,7 +89,7 @@ print('real stretches:', [(round(a, 2), round(b, 2)) for a, b in ext])
 DROP = set(int(x) for x in PJ.get('clicks_drop_ms', []))  # presses the page ignored, etc.; presses after the last segment are dropped anyway
 cl = C['clicks']; clicks = []
 for i in range(0, len(cl), 2):
-    d, u = cl[i]['time_ms'] / 1000, cl[i + 1]['time_ms'] / 1000
+    d, u = cl[i]['time_ms'] / 1000 + SHIFT, cl[i + 1]['time_ms'] / 1000 + SHIFT
     if int(cl[i]['time_ms']) in DROP or d > SEGS[-1][1] - 0.2: continue
     clicks.append([d, max(u, d + 0.10)])
 print('clicks:', clicks)
@@ -146,6 +172,19 @@ for a, b in gaps:
     print(f'designed {a:6.2f}-{b:6.2f}: ' + ('REAL (no fit)' if mv is None else
           ' | '.join(f'{m[0]:.2f}->{m[1]:.2f} ({m[2][0]:.0f},{m[2][1]:.0f})->({m[3][0]:.0f},{m[3][1]:.0f})' for m in mv)))
 
+# ---------- lockstep: on the real path the cursor shows the moment of the screen frame on screen ----------
+# The screen recording only captures a frame when something changes (often ~30 fps); a 60 fps cursor runs up to a frame
+# ahead of the hover states under it. The renderer reads the screen on a 120 fps grid (ffmpeg CFR: an input frame with
+# time p lands on grid index round(p * 120) and is repeated until the next one), so find that frame for each output time.
+import subprocess
+_PTS = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
+                '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
+_GRID = np.round(_PTS * 120).astype(int)
+def shown_abs(ta):
+    k = int(round((ta - DOFF) * 120)); j = np.searchsorted(_GRID, k, side='right') - 1
+    return float(_PTS[max(0, j)]) + DOFF
+def in_real(t): return any(a <= t < b for a, b in ext)
+
 def final_pos(t):
     for a, b, mv, Pa, Pb in plans:
         if a <= t < b and mv is not None:
@@ -156,7 +195,7 @@ def final_pos(t):
                     e = float(MOVE(np.array((t - t0) / (t1 - t0)))); return p0 + (p1 - p0) * e
                 p = p1
             return p
-    return sm_at(t)
+    return sm_at(shown_abs(t) if in_real(t) else t)
 
 # ---------- 5. dense steps on the edited clock ----------
 N = int(round(DUR * FPS)); steps = []; lastT = 0.0; lastP = None; path = []

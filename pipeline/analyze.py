@@ -60,9 +60,35 @@ subject = {'subject_x_median': int(np.median(xs)), 'subject_x_range': [int(xs.mi
 half = CHN / 2
 if xs.min() - half < 0 or xs.max() + half > CWN: subject['warning'] = 'speaker moves near the frame edge; check the bubble crop at the extremes'
 
-json.dump({'screen_events': runs, 'clicks': clicks, 'camera': subject, 'display': [DWN, DHN, DDUR], 'camera_size': [CWN, CHN]},
+# ---------- cursor clock: which cursor-log time does each screen frame show? ----------
+# On frames where the screen changes locally while the mouse moves (hover states, crosshairs), the change sits under the
+# mouse. Score candidate offsets by the distance from the predicted mouse to the nearest changed pixel. Weak on its own
+# (Cap measured +0.022 s against a chart crosshair, 2 px); use it to confirm project.json cursor_clock_offset.
+pts = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
+               '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
+Wc, Hc = 864, int(round(864 * DHN / DWN / 2)) * 2
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src('display'), '-fps_mode', 'passthrough', '-vf', f'scale={Wc}:{Hc},format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
+P = np.frombuffer(raw, np.uint8).reshape(-1, Hc, Wc).astype(np.int16); pts = pts[:len(P)]
+cand = []
+for i in range(1, len(P)):
+    dmask = np.abs(P[i] - P[i - 1]) > 12; f = dmask.mean()
+    if 0.00005 < f < 0.02:
+        v = np.hypot(np.interp(pts[i] + .06, MT, MX) - np.interp(pts[i] - .06, MT, MX), np.interp(pts[i] + .06, MT, MY) - np.interp(pts[i] - .06, MT, MY))
+        if v > 0.004: ys, xs = np.nonzero(dmask); cand.append((pts[i], xs, ys))
+def _score(dd):
+    s = 0
+    for p, xs, ys in cand:
+        x = np.interp(p + dd, MT, MX) * Wc; y = np.interp(p + dd, MT, MY) * Hc
+        s += min(np.abs(xs - x).min(), 50) + min(np.abs(ys - y).min(), 50)
+    return s / max(1, len(cand))
+clock = None
+if len(cand) > 30:
+    sc = sorted((_score(dd), dd) for dd in np.arange(-0.06, 0.0801, 0.005))
+    clock = {'estimate': round(float(sc[0][1]), 3), 'frames_used': len(cand), 'score_spread': round(float(sc[-1][0] - sc[0][0]), 2)}
+
+json.dump({'cursor_clock': clock, 'screen_events': runs, 'clicks': clicks, 'camera': subject, 'display': [DWN, DHN, DDUR], 'camera_size': [CWN, CHN]},
           open(B('analysis.json'), 'w'), indent=1)
-print(json.dumps({'clicks': clicks, 'camera': subject}, indent=1))
+print(json.dumps({'clicks': clicks, 'camera': subject, 'cursor_clock': clock}, indent=1))
 print('\nscreen events:'); [print(f"  {r['t0']:6.2f}-{r['t1']:6.2f} {r['kind']:22s} {r['max_pct']:5.2f}%  mouse {r['mouse'][0]:.3f},{r['mouse'][1]:.3f}") for r in runs if r['max_pct'] > 0.5]
 
 # ---------- contact sheets: every 0.5 s, mouse in red, clicks in blue ----------
