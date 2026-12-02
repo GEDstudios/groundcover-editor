@@ -26,10 +26,10 @@ Set `GC_PROJECT=/path/to/project` (or run from inside it). The scripts sit next 
 | 3 | edit `project.json` | Cuts, zooms, camera moves, dropped clicks, intro/tag/music/outro | Claude's decisions |
 | 4 | `python3 voice.py` | Voice with cut fades, clean-up, -14 LUFS | seconds |
 | 5 | `python3 cursor_path.py && node rig_sample.js` | Hybrid cursor; fails if presses miss the recorded clicks | seconds |
-| 6 | `python3 template.py mix` | Template layout + full audio mix (from a tiny proxy) | ~30 s |
+| 6 | `python3 template.py mix` | Template layout + full audio mix (from a tiny proxy) | ~10 s |
 | 7 | `python3 render_seg.py frame 20 31 45` | Check stills straight from the compositor **before** rendering | seconds |
-| 8 | `python3 render_seg.py headtail` | Clip head + tail for the template | ~1 min |
-| 9 | `python3 template.py export` | Template renders **only** its intro and outro (short clip) | about a third of a full export |
+| 8 | `python3 render_seg.py headtail` | Clip head + tail for the template | ~45 s |
+| 9 | `python3 template.py export` | Template renders **only** its intro and outro (short clip); refuses to run if the outro would misalign | ~13 min in the cloud (full export: 29 min) |
 | 10 | `python3 render_seg.py all` | All 2 s chunks (template chunks + compositor chunks) | ~4.5 min on a 4-core Mac |
 | 11 | `python3 render_seg.py build` | Joins chunks + mix without re-encoding | seconds |
 
