@@ -4,6 +4,7 @@ with identical x264 settings so they join without re-encoding. A correction re-r
   timeline frames in between          : the compositor (screen + zooms + cursor + camera), straight from the sources
 
   python3 render_seg.py headtail          clip head + tail for the template's short export -> build/clip_short.mp4
+  python3 render_seg.py match             colour-match the template's frames to the compositor's (before rendering template chunks)
   python3 render_seg.py all               every chunk
   python3 render_seg.py chunks 9 10 11    only these chunks
   python3 render_seg.py changed T0 T1     the chunks covering timeline seconds T0..T1
@@ -111,12 +112,45 @@ def comp_chunks(chunks):
         enc.stdin.close(); enc.wait(); print(f'chunk {c} ({c*2}-{c*2+2}s) {time.time()-t0:.1f}s', flush=True)
     src_.close()
 
+def tpl_frames(fs):
+    """decode template-export frames (tpl.mp4 frame numbers) to BGR"""
+    out = []
+    for f in fs:
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{f / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', '1',
+                              '-vf', 'scale=in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
+        out.append(np.frombuffer(raw, np.uint8).reshape(OUT_H, OUT_W, 3))
+    return out
+
+def match():
+    """The template draws the clip through Chrome's own colour conversion, so its frames sit 1-2 levels off the compositor's.
+    Fit a per-channel gain + offset (template -> compositor) on frames both render from the same footage just inside each
+    boundary, and save build/tpl_color.json; tpl_chunk applies it so the joins don't flicker."""
+    bd = bounds(); X, Y = [], []
+    pairs = [(F, F, F - bd['clip0']) for F in range(bd['tpl_a'] - 40, bd['tpl_a'], 4)]                  # (timeline, tpl frame, clip frame)
+    outro0 = int(next(r for r in bd['short_layout']['items'] if r['kind'] == 'outro')['start'] * 60) + bd['shift'] if 'short_layout' in bd else bd['tpl_b'] + 12
+    pairs += [(F, F - bd['shift'], F - bd['clip0']) for F in range(bd['tpl_b'], min(outro0 - 2, bd['tpl_b'] + 16), 4)]   # before the outro reveal
+    for F, ft, n in pairs:
+        t = cv2.resize(tpl_frames([ft])[0], (960, 540), interpolation=cv2.INTER_AREA).reshape(-1, 3).astype(float)
+        s_ = Sources(e2a(n / FPS)); cf = cv2.resize(comp_frame(s_, n), (960, 540), interpolation=cv2.INTER_AREA).reshape(-1, 3).astype(float); s_.close()
+        X.append(t); Y.append(cf)
+    X, Y = np.vstack(X), np.vstack(Y)
+    gain, off = [], []
+    for ch in range(3):
+        a_, b_ = np.polyfit(X[:, ch], Y[:, ch], 1); gain.append(float(a_)); off.append(float(b_))
+    before = np.abs(X - Y).mean(0); after = np.abs(X * gain + off - Y).mean(0)
+    json.dump({'bgr_gain': gain, 'bgr_offset': off}, open(B('tpl_color.json'), 'w'))
+    print('tpl colour match BGR gain', np.round(gain, 4), 'offset', np.round(off, 2), '| mean abs diff', before.round(2), '->', after.round(2))
+
 def tpl_chunk(c):
     """template frames: timeline F < tpl_a comes from tpl frame F; F >= tpl_b from tpl frame F - shift"""
     bd = bounds(); a = c * SEG; n = min(SEG, bd['n_tl'] - a)
     f0 = a if a < bd['tpl_a'] else a - bd['shift']
-    t0 = time.time()
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', str(n), '-r', '60'] + X264 + ['-an', B('segs', f'seg_{c:03d}.mp4')], check=True)
+    t0 = time.time(); vf = []
+    if os.path.exists(B('tpl_color.json')):
+        cc = json.load(open(B('tpl_color.json'))); g, o = cc['bgr_gain'], cc['bgr_offset']   # B, G, R
+        lut = ':'.join(f"{k}='clip(val*{g[i]:.5f}+{o[i]:.3f},0,255)'" for k, i in (('r', 2), ('g', 1), ('b', 0)))
+        vf = ['-vf', f'scale=in_color_matrix=bt709:in_range=tv,format=rgb24,lutrgb={lut},scale=out_color_matrix=bt709:out_range=tv']
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', str(n), '-r', '60'] + vf + X264 + ['-an', B('segs', f'seg_{c:03d}.mp4')], check=True)
     print(f'chunk {c} (template) {time.time()-t0:.1f}s', flush=True)
 
 def render(chunks):
@@ -180,6 +214,7 @@ if __name__ == '__main__':
     elif cmd == 'chunks': render([int(x) for x in sys.argv[2:]])
     elif cmd == 'changed': render(range(int(float(sys.argv[2]) * 60) // SEG, int(np.ceil(float(sys.argv[3]) * 60 / SEG))))
     elif cmd == 'headtail': headtail()
+    elif cmd == 'match': match()
     elif cmd == 'build': build()
     elif cmd == 'still': still([float(x) for x in sys.argv[2:]])
     elif cmd == 'frame': frame([float(x) for x in sys.argv[2:]])
