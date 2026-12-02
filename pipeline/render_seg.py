@@ -134,21 +134,31 @@ def comp_yuv(frames, clip0):
     th.join(); p.wait()
 
 FS420 = OUT_W * OUT_H * 3 // 2
-def tpl_lut():
-    if not os.path.exists(B('tpl_color.json')): return []
-    d = json.load(open(B('tpl_color.json')))
-    return ['-vf', f"lutyuv=y='clip(val+{d['dy']:.3f},0,255)':u='clip(val+{d['du']:.3f},0,255)':v='clip(val+{d['dv']:.3f},0,255)'"]
+_BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) + 0.5) / 16
+def _dither(h, w): return np.tile(_BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+_DY, _DC = _dither(OUT_H, OUT_W), _dither(OUT_H // 2, OUT_W // 2)
+def tpl_offsets():
+    if not os.path.exists(B('tpl_color.json')): return None
+    d = json.load(open(B('tpl_color.json'))); return d['dy'], d['du'], d['dv']
+def apply_offsets(f, off):
+    """add sub-level offsets per plane with a static ordered dither: the average moves by exactly the offset, without
+    banding or flicker (an integer LUT would truncate a 0.4-level offset to 0 or -1)"""
+    ny = OUT_W * OUT_H; nu = ny // 4
+    y = f[:ny].reshape(OUT_H, OUT_W).astype(np.float32); u = f[ny:ny + nu].reshape(OUT_H // 2, OUT_W // 2).astype(np.float32)
+    v = f[ny + nu:].reshape(OUT_H // 2, OUT_W // 2).astype(np.float32)
+    y = np.floor(y + off[0] + _DY); u = np.floor(u + off[1] + _DC); v = np.floor(v + off[2] + _DC)
+    return np.concatenate([np.clip(p, 0, 255).astype(np.uint8).ravel() for p in (y, u, v)])
 
-def tpl_reader(f0, lut=True):
-    return subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4')] + (tpl_lut() if lut else []) +
-                            ['-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'], stdout=subprocess.PIPE, bufsize=10**8)
+def tpl_reader(f0, lut=False):
+    return subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'),
+                            '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'], stdout=subprocess.PIPE, bufsize=10**8)
 def read420(p):
     buf = p.stdout.read(FS420); return np.frombuffer(buf, np.uint8) if len(buf) == FS420 else None
 
 def match():
     """The template draws the clip through Chrome's colour conversion, so its frames sit 1-2 levels off the compositor's.
     Compare both renders of the same footage just inside each join, in the encoded YUV domain, and save per-plane offsets
-    (build/tpl_color.json) that the template chunks apply with lutyuv (no RGB round trip)."""
+    (build/tpl_color.json) that the template chunks apply with an ordered dither (no RGB round trip)."""
     bd = bounds(); d = []; ny = OUT_W * OUT_H; nu = ny // 4
     for g in (list(range(bd['tpl_a'] - XF_IN, bd['tpl_a'])), list(range(bd['tpl_b'], bd['tpl_b'] + XF_OUT))):
         rd = tpl_reader(g[0] if g[0] < bd['tpl_a'] else g[0] - bd['shift'], lut=False)
@@ -167,30 +177,27 @@ def yuv_encoder(path):
                             X264 + ['-an', path], stdin=subprocess.PIPE)
 
 def tpl_chunk(c):
-    """template frames: timeline F < tpl_a from tpl frame F; F >= tpl_b from tpl frame F - shift. The chunk that touches a
-    join cross-blends with the compositor's render of the same footage (smoothstep), so the switch can't be seen."""
-    bd = bounds(); a = c * SEG; n = min(SEG, bd['n_tl'] - a); t0 = time.time()
+    """template frames: timeline F < tpl_a from tpl frame F; F >= tpl_b from tpl frame F - shift, colour-matched with
+    tpl_color.json. The chunk at each join cross-blends with the compositor's render of the same footage (smoothstep),
+    so the switch can't be seen."""
+    bd = bounds(); a = c * SEG; n = min(SEG, bd['n_tl'] - a); t0 = time.time(); off = tpl_offsets()
     f0 = a if a < bd['tpl_a'] else a - bd['shift']
-    blend_in = a < bd['tpl_a'] <= a + n           # chunk ends at tpl_a: fade template -> compositor over its last XF_IN frames
+    blend_in = a < bd['tpl_a'] <= a + n           # chunk ends at tpl_a: template -> compositor over its last XF_IN frames
     blend_out = a == bd['tpl_b']                  # chunk starts at tpl_b: compositor -> template over its first XF_OUT frames
-    if not (blend_in or blend_out):
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{f0 / 60:.6f}', '-i', B('tpl.mp4'), '-frames:v', str(n), '-r', '60'] + tpl_lut() + X264 +
-                       ['-an', B('segs', f'seg_{c:03d}.mp4')], check=True)
-    else:
-        rd = tpl_reader(f0); enc = yuv_encoder(B('segs', f'seg_{c:03d}.mp4'))
-        span = list(range(bd['tpl_a'] - XF_IN, bd['tpl_a'])) if blend_in else list(range(bd['tpl_b'], bd['tpl_b'] + XF_OUT))
-        comp = comp_yuv(span, bd['clip0'])
-        for F in range(a, a + n):
-            t = read420(rd)
-            if F in span:
-                w = (F - span[0] + 1) / len(span) if blend_in else 1 - (F - span[0]) / len(span)
-                w = w * w * (3 - 2 * w)
-                _, cy = next(comp)
-                t = (t.astype(np.float32) * (1 - w) + cy.astype(np.float32) * w + .5).astype(np.uint8)
-            enc.stdin.write(t.tobytes())
+    span = list(range(bd['tpl_a'] - XF_IN, bd['tpl_a'])) if blend_in else list(range(bd['tpl_b'], bd['tpl_b'] + XF_OUT)) if blend_out else []
+    rd = tpl_reader(f0); enc = yuv_encoder(B('segs', f'seg_{c:03d}.mp4')); comp = comp_yuv(span, bd['clip0']) if span else None
+    for F in range(a, a + n):
+        t = read420(rd)
+        if off: t = apply_offsets(t, off)
+        if F in span:
+            w = (F - span[0] + 1) / len(span) if blend_in else 1 - (F - span[0]) / len(span)
+            w = w * w * (3 - 2 * w); _, cy = next(comp)
+            t = (t.astype(np.float32) * (1 - w) + cy.astype(np.float32) * w + .5).astype(np.uint8)
+        enc.stdin.write(t.tobytes())
+    if comp:
         for _ in comp: pass
-        enc.stdin.close(); enc.wait(); rd.kill()
-    print(f'chunk {c} (template{", blended" if blend_in or blend_out else ""}) {time.time()-t0:.1f}s', flush=True)
+    enc.stdin.close(); enc.wait(); rd.kill()
+    print(f'chunk {c} (template{", blended" if span else ""}) {time.time()-t0:.1f}s', flush=True)
 
 def render(chunks):
     os.makedirs(B('segs'), exist_ok=True); bd = bounds()
