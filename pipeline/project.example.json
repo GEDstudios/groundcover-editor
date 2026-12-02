@@ -1,0 +1,130 @@
+{
+ "_comment": "One file per video. Every decision lives here; the scripts only read it. Times are seconds on the recording clock (mic / camera / cursor.json) unless noted.",
+ "sources": {
+  "display": "src/display.mp4",
+  "camera": "src/camera.mp4",
+  "mic": "src/mic.ogg",
+  "cursor": "src/cursor.json"
+ },
+ "display_offset": 0.037953125,
+ "screen_crop": [
+  16,
+  308,
+  3426,
+  1926
+ ],
+ "banner_fill": [
+  408,
+  308,
+  3456,
+  405
+ ],
+ "segments": [
+  [
+   0.0,
+   16.55
+  ],
+  [
+   16.85,
+   34.97
+  ],
+  [
+   35.3,
+   39.0
+  ],
+  [
+   39.4,
+   57.6
+  ]
+ ],
+ "voice_end": 55.6,
+ "zooms": [
+  [
+   17.6,
+   18.8,
+   1.6,
+   0.3125,
+   0.33
+  ],
+  [
+   22.6,
+   23.7,
+   1.0,
+   0.5,
+   0.5
+  ],
+  [
+   29.4,
+   30.6,
+   2.0,
+   0.75,
+   0.53
+  ],
+  [
+   35.3,
+   36.5,
+   1.0,
+   0.5,
+   0.5
+  ]
+ ],
+ "camera": {
+  "moves": [
+   [
+    11.78,
+    12.78,
+    "bubble"
+   ],
+   [
+    48.35,
+    49.35,
+    "full"
+   ]
+  ],
+  "bubble_px": 406,
+  "margin_px": 80,
+  "subject_x": 946,
+  "size": [
+   1920,
+   1080
+  ]
+ },
+ "clicks_drop_ms": [
+  19500
+ ],
+ "cursor": {
+  "travel": "balanced",
+  "press": "fun",
+  "fill": "#EAB20B",
+  "stroke": "#FDF4D8"
+ },
+ "template": {
+  "intro": {
+   "kind": "feature",
+   "subject": "Workloads",
+   "title": "Screen recordings,\nredesigned",
+   "scheme": "yellow"
+  },
+  "tags": [
+   {
+    "name": "Guy Ekstein",
+    "title": "Motion Designer & Creative Tech",
+    "company": "groundcover",
+    "side": "left",
+    "at": 1.25,
+    "hold": 4.3,
+    "version": "basic"
+   }
+  ],
+  "music": {
+   "song": "song:cinnamon-rolls",
+   "vol": 2.0
+  },
+  "outro": "scene"
+ },
+ "output_name": "groundcover - Screen recordings, redesigned.mp4",
+ "display_size": [
+  3456,
+  2234
+ ]
+}
