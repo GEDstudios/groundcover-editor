@@ -14,11 +14,13 @@ BANNER = PJ.get('banner_fill')                # native px x0,y0,x1,y1 filled wit
 SEGS = [tuple(s) for s in PJ['segments']]
 VOICE_END = PJ['voice_end']
 ZOOMS = [tuple(z) for z in PJ['zooms']]
-CAM = [tuple(c) for c in PJ['camera']['moves']]
-BUB = PJ['camera']['bubble_px']; BUB_M = PJ['camera']['margin_px']
-CAM_W, CAM_H = PJ['camera'].get('size', [1920, 1080])
+HAS_CAM = bool(PJ.get('camera')) and bool(PJ['sources'].get('camera'))   # screen-only recordings (voiceover) have no camera
+_CJ = PJ.get('camera') or {}
+CAM = [tuple(c) for c in _CJ.get('moves', [])]
+BUB = _CJ.get('bubble_px', 406); BUB_M = _CJ.get('margin_px', 80)
+CAM_W, CAM_H = _CJ.get('size', [1920, 1080])
 # bubble framing = full-screen framing: a square of the FULL camera height, centred on the speaker (measured, see analyze.py)
-BUB_CROP = (PJ['camera']['subject_x'], CAM_H / 2, CAM_H)
+BUB_CROP = (_CJ.get('subject_x', CAM_W / 2), CAM_H / 2, CAM_H)
 
 def _starts():
     out, acc = [], 0.0
@@ -47,17 +49,42 @@ def bez(x1, y1, x2, y2):
 MOVE = bez(.7, 0, .3, 1)
 def ease(x): return float(MOVE(np.array(x)))
 
+# Drift: while the view holds between moves it keeps pushing in slowly (linear), so the camera is never dead still.
+# Each move starts from the drifted view and lands exactly on its framing; the drift then restarts from there.
+_DR = PJ.get('drift') or {}
+DRIFT_RATE, DRIFT_MAX = float(_DR.get('rate', 0.0)), float(_DR.get('max', 0.04))
+def _clampc(c, h): return min(max(c, h), 1 - h)
+def _drifted(z, cu, cv, hold, span):
+    """The view after drifting for `hold` seconds of a hold `span` seconds long. The rate is slowed for long
+    holds so the drift reaches DRIFT_MAX only as the hold ends: the camera never stops moving.
+    A view resting against a frame edge stays against it, so the push-in never cuts into what that edge was framing."""
+    cu, cv = _clampc(cu, 0.5 / z), _clampc(cv, 0.5 / z)
+    if z <= 1.0001 and not _DR.get('when_full', False): return z, cu, cv     # the whole screen holds still
+    rate = min(DRIFT_RATE, DRIFT_MAX / span) if span > 0 else DRIFT_RATE
+    zd = z * (1.0 + min(rate * max(hold, 0.0), DRIFT_MAX))
+    h, hd, eps = 0.5 / z, 0.5 / zd, 0.005
+    def anchor(c):
+        if c - h <= eps and c + h >= 1 - eps: return c          # the whole frame: push in on the centre
+        if c - h <= eps: return c - h + hd                     # keep the view's edge where it is
+        if c + h >= 1 - eps: return c + h - hd
+        return c
+    return zd, anchor(cu), anchor(cv)
 def zoom_at(ta):
     """(z, cu, cv): size interpolated geometrically, centre linearly, on the Move curve; clamped to the frame"""
-    z, cu, cv = 1.0, 0.5, 0.5
+    z, cu, cv, hold0 = 1.0, 0.5, 0.5, 0.0
     for t0, t1, z1, u1, v1 in ZOOMS:
         if ta <= t0: break
+        zs, us, vs = _drifted(z, cu, cv, t0 - hold0, t0 - hold0)   # the view as the drift left it
+        u1, v1 = _clampc(u1, 0.5 / z1), _clampc(v1, 0.5 / z1)
         e = ease((min(ta, t1) - t0) / (t1 - t0))
-        z = z * (z1 / z) ** e; cu = cu + (u1 - cu) * e; cv = cv + (v1 - cv) * e
-        if ta < t1: break
-        z, cu, cv = z1, u1, v1
-    h = 0.5 / z
-    return z, min(max(cu, h), 1 - h), min(max(cv, h), 1 - h)
+        zz = zs * (z1 / zs) ** e; uu = us + (u1 - us) * e; vv = vs + (v1 - vs) * e
+        if ta < t1:
+            h = 0.5 / zz
+            return zz, _clampc(uu, h), _clampc(vv, h)
+        z, cu, cv, hold0 = z1, u1, v1, t1
+    nxt = [t0 for t0, *_ in ZOOMS if t0 >= ta]
+    end = nxt[0] if nxt else SEGS[-1][1]
+    return _drifted(z, cu, cv, ta - hold0, end - hold0)
 
 DISP_W, DISP_H = PJ.get('display_size', [3456, 2234])      # native screen-recording size (analyze.py prints it)
 def disp_to_uv(x, y):
@@ -68,6 +95,7 @@ def uv_to_out(u, v, ta):
 
 def cam_at(ta):
     """0 = full screen, 1 = bubble"""
+    if not HAS_CAM: return 1.0
     s = 0.0
     for t0, t1, st in CAM:
         tgt = 1.0 if st == 'bubble' else 0.0
