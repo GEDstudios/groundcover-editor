@@ -44,6 +44,8 @@ async def open_editor(p, clip, export_w=None):
         args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--js-flags=--max-old-space-size=6000'])
     ctx = await b.new_context(viewport={'width': 1600, 'height': 1000}, accept_downloads=True)
     if export_w: await ctx.add_init_script(f'self.__exportW = {export_w};')
+    aud = PJ['template'].get('audio')      # the template's audio options (its Advanced panel), e.g. {"clean": false}
+    if aud: await ctx.add_init_script(f"try {{ localStorage.setItem('gcAudioTest', {json.dumps(json.dumps(aud))}); }} catch (e) {{}}")
     pg = await ctx.new_page()
     pg.on('pageerror', lambda e: print('[pageerror]', str(e)[:300]))
     await pg.goto('file://' + os.path.abspath(EDITOR))
@@ -97,7 +99,15 @@ async def main():
                     return btoa(s) + '|' + buf.sampleRate; }''')
                 data, sr = b64.split('|'); raw = B('mix.f32')
                 open(raw, 'wb').write(base64.b64decode(data))
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', sr, '-ac', '2', '-i', raw, B('mix.wav')], check=True); os.remove(raw)
+                aud = PJ['template'].get('audio') or {}
+                if aud.get('limit', True):
+                    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', sr, '-ac', '2', '-i', raw, B('mix.wav')], check=True)
+                else:   # no limiter: keep the peaks by turning the whole mix down (a plain gain) until it is under -1 dBTP
+                    o = subprocess.run(['ffmpeg', '-hide_banner', '-f', 'f32le', '-ar', sr, '-ac', '2', '-i', raw, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr
+                    tp = float([l for l in o.splitlines() if l.strip().startswith('Peak:')][-1].split()[1]); g = min(0.0, -1.0 - tp)
+                    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', sr, '-ac', '2', '-i', raw, '-af', f'volume={g:.2f}dB', B('mix.wav')], check=True)
+                    print(f'no limiter: true peak {tp:+.1f} dBTP, whole mix turned down {g:.1f} dB')
+                os.remove(raw)
                 print('mix.wav written')
             if cmd == 'frames':
                 for t in [float(x) for x in sys.argv[2:]]:

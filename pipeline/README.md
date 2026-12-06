@@ -35,6 +35,23 @@ Set `GC_PROJECT=/path/to/project` (or run from inside it). The scripts sit next 
 
 Steps 9 and 10 can run at the same time on different machines: the compositor chunks don't depend on the template.
 
+## Screen-only recordings with a voiceover (ElevenLabs)
+
+When the Cap project has no camera or mic and the voice comes from an ElevenLabs file:
+
+1. `python3 cap_timeline.py /path/to/Recording.cap [voice.mp3]` applies Cap's own timeline (segments with their speed,
+   e.g. 0.25x slow motion, and the voice placed with its `trimStart`) and writes `src/display.mp4`, `src/cursor.json` and
+   `src/mic.wav` on that clock. It drops the click that stopped the recording and holds the last frame for 1.8 s.
+2. In `project.json`: `"camera": null`, `"display_offset": 0`, `"skip_clock_estimate": true` (the clock estimate
+   decodes every frame and runs out of memory on a 120 fps source), and `segments` within the new length.
+3. Optional: `"edit"` plus `python3 edit_retime.py` holds still frames, cuts stretches of screen and adds pauses to the
+   voice, so each line lands on what it describes (see the script's header). Point `sources` at the `_e` files it
+   writes, then rerun `analyze.py` and every step after it.
+4. Check the first seconds and every slow-motion stretch for whole-frame shifts (the recording sliding a few pixels).
+   Slow motion turns them into visible steps: replace them with a held frame in `edit`.
+
+Then the usual steps from step 1 (transcribe the voice from `src/mic.wav`).
+
 ## Corrections
 
 Edit `project.json` (and rerun step 5 if cuts or clicks changed), then `render_seg.py changed T0 T1` with the timeline
@@ -73,3 +90,20 @@ against the template's own 171 MB export (56–57 dB PSNR on template frames).
   only narrows the crop, never zooms it.
 - Even crop offsets and sizes only (`screen_crop`).
 - The template's bitrate is left alone; the final encode here sets the size.
+
+- Cursor smoothness (`"cursor": {"mode": "smooth", "sigma": 0.12, "sigma_react": 0.04, "ramp": 0.3}`): the real path
+  everywhere, heavily smoothed (zero-lag Gaussian, `sigma` s) while it travels and lightly (`sigma_react` s) wherever the
+  real-path rules above apply, blended over `ramp` s. Clicks land on the recorded spot; during hovers the tip stays
+  within ~5 stage units of the mouse 99% of the time. Without `mode`, the hybrid (designed hops) is used.
+- Zooms: wide (1.3 to 1.8), only where the narration points at one region and the cursor works inside it; full screen
+  otherwise. Each move starts 0.5 to 0.9 s before the words.
+- Drift (`"drift": {"rate": 0.006, "max": 0.04}`): while zoomed in the view pushes in slowly, slowed on long holds so it
+  never stops, and anchored to any frame edge the view rests against. At full screen it holds still (set
+  `"when_full": true` to drift there too).
+- Template audio: its defaults (full clean-up). To change them, set `template.audio` to the template's own options,
+  e.g. `{"clean": false, "comp": false, "quiet": false, "even": false, "limit": true}`. With `limit` off, `template.py`
+  turns the whole mix down until its true peak is under -1 dBTP.
+- Render every compositor chunk on the same machine as `match` and the template chunks. The Mac shell's ffmpeg (4.4)
+  converts colour about one level differently from the cloud's, which shows as a flicker at every join.
+- Transfers to the Mac: split with `-reset_timestamps 1` (with 0 the concat demuxer doubles the offsets), add
+  `-nostdin` to ffmpeg inside shell `while read` loops, and commit a few files per call when the link is slow.

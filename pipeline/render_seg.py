@@ -31,8 +31,13 @@ def ST():
     if _ST is None: _ST = json.load(open(B('cursor_states.json')))
     return _ST
 def bounds():
-    m = B('tpl_map.json') if os.path.exists(B('tpl_map.json')) else B('tpl_bounds.json')
-    return json.load(open(m))
+    """tpl_bounds.json (written by template.py layout/mix) is the truth; tpl_map.json (written by export) adds the
+    short-clip mapping, and is used only if it was made for the same bounds, so a stale export never wins."""
+    bd = json.load(open(B('tpl_bounds.json')))
+    if os.path.exists(B('tpl_map.json')):
+        m = json.load(open(B('tpl_map.json')))
+        if all(m.get(k) == bd[k] for k in ('clip0', 'tpl_a', 'tpl_b', 'n_tl')): return m
+    return bd
 
 class Sources:
     """sequential readers for the screen (120 fps CFR grid) and camera, starting near abs time ta0"""
@@ -41,7 +46,7 @@ class Sources:
         self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / 120:.6f}', '-i', src('display'), '-vf', f'crop={DW}:{DH}:{CX0}:{CY0}',
                                       '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE, bufsize=10**8)
         self.cam = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
-                                    stdout=subprocess.PIPE, bufsize=10**8)
+                                    stdout=subprocess.PIPE, bufsize=10**8) if HAS_CAM else None
         self.db = np.empty(DW * DH * 3, np.uint8); self.cb = np.empty(CAM_W * CAM_H * 3, np.uint8); self.di = self.d0 - 1; self.ci = self.c0 - 1
     def _read(self, p, buf):
         mv = memoryview(buf); got = 0
@@ -62,7 +67,9 @@ class Sources:
             if not self._read(self.cam, self.cb): break
             self.ci += 1
         return self.cb.reshape(CAM_H, CAM_W, 3)
-    def close(self): self.disp.kill(); self.cam.kill()
+    def close(self):
+        self.disp.kill()
+        if self.cam: self.cam.kill()
 
 def comp_frame(src_, n):
     """edited-clip frame n -> 4K BGR frame"""
@@ -75,6 +82,7 @@ def comp_frame(src_, n):
         CUR.draw(out, ox + (tx - x) * 3, oy + (ty - y) * 3, rot, press, 3)     # cursor keeps its size through zooms
     else:
         src_.disp_frame(int(round((ta - DOFF) * 120)))
+    if not HAS_CAM: return out
     cf = src_.cam_frame(int(ta * 30))
     # camera rect: full frame -> bubble; size geometric, centre linear
     rw = OUT_W * (BUB / OUT_W) ** e; rh = OUT_H * (BUB / OUT_H) ** e

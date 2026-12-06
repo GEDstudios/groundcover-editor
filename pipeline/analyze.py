@@ -39,6 +39,10 @@ while i < len(frac):
 clicks = [{'down': c['time_ms'] / 1000, 'mouse': mouse(c['time_ms'] / 1000)} for c in C['clicks'] if c['down']]
 
 # ---------- camera: speaker position (bubble crop centre = median over the whole recording) ----------
+from plan import HAS_CAM
+subject = None; CWN = CHN = None
+if HAS_CAM:
+  exec(r'''
 CWN, CHN, CDUR = probe(src('camera'))
 raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src('camera'), '-vf', 'fps=5,scale=480:-2', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True).stdout
 ch = len(raw) // (480 * 3)
@@ -59,11 +63,15 @@ subject = {'subject_x_median': int(np.median(xs)), 'subject_x_range': [int(xs.mi
            'bubble_note': 'bubble = square of full camera height centred on subject_x_median; check head fits inside the squircle'}
 half = CHN / 2
 if xs.min() - half < 0 or xs.max() + half > CWN: subject['warning'] = 'speaker moves near the frame edge; check the bubble crop at the extremes'
+''')
 
 # ---------- cursor clock: which cursor-log time does each screen frame show? ----------
 # On frames where the screen changes locally while the mouse moves (hover states, crosshairs), the change sits under the
 # mouse. Score candidate offsets by the distance from the predicted mouse to the nearest changed pixel. Weak on its own
 # (Cap measured +0.022 s against a chart crosshair, 2 px); use it to confirm project.json cursor_clock_offset.
+clock = None
+if not PJ.get('skip_clock_estimate'):
+  exec(r'''
 pts = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
                '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
 Wc, Hc = 864, int(round(864 * DHN / DWN / 2)) * 2
@@ -86,6 +94,7 @@ if len(cand) > 30:
     sc = sorted((_score(dd), dd) for dd in np.arange(-0.06, 0.0801, 0.005))
     clock = {'estimate': round(float(sc[0][1]), 3), 'frames_used': len(cand), 'score_spread': round(float(sc[-1][0] - sc[0][0]), 2)}
 
+''')
 json.dump({'cursor_clock': clock, 'screen_events': runs, 'clicks': clicks, 'camera': subject, 'display': [DWN, DHN, DDUR], 'camera_size': [CWN, CHN]},
           open(B('analysis.json'), 'w'), indent=1)
 print(json.dumps({'clicks': clicks, 'camera': subject, 'cursor_clock': clock}, indent=1))
