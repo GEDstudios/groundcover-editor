@@ -21,6 +21,10 @@ BUB = _C['bubble_px']; BUB_M = _C['margin_px']
 CAM_W, CAM_H = _C.get('size', [1920, 1080])
 # bubble framing = full-screen framing: a square of the FULL camera height, centred on the speaker (measured, see analyze.py)
 BUB_CROP = (_C['subject_x'], CAM_H / 2, CAM_H)
+# Zoomed-in views may use the whole recorded screen, not only the 16:9 crop: native px [x0, y0, x1, y1] (default = the crop).
+# A Mac screen is taller than 16:9, so the rows below the crop hold real UI (a click near the bottom stays in view when zoomed).
+ZB = PJ.get('zoom_bounds') or [CX0, CY0, CX0 + CW, CY0 + CH]
+ZU0, ZV0, ZU1, ZV1 = (ZB[0] - CX0) / CW, (ZB[1] - CY0) / CH, (ZB[2] - CX0) / CW, (ZB[3] - CY0) / CH
 DRIFT = PJ.get('drift')        # {'rate': 0.006, 'max': 0.04}: slow linear push-in while zoomed in (skill: Plan zooms); null = none
 
 def _starts():
@@ -71,7 +75,7 @@ def zoom_at(ta):
         hold_len = (nxt - t1) if i + 1 < len(ZOOMS) else None
         z = z1 * _drift(z1, min(ta, nxt) - t1, hold_len); cu, cv = u1, v1
     h = 0.5 / z
-    return z, min(max(cu, h), 1 - h), min(max(cv, h), 1 - h)
+    return z, min(max(cu, ZU0 + h), ZU1 - h), min(max(cv, ZV0 + h), ZV1 - h)
 
 DISP_W, DISP_H = PJ.get('display_size', [3456, 2234])      # native screen-recording size (analyze.py prints it)
 def disp_to_uv(x, y):
