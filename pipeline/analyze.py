@@ -39,39 +39,43 @@ while i < len(frac):
 clicks = [{'down': c['time_ms'] / 1000, 'mouse': mouse(c['time_ms'] / 1000)} for c in C['clicks'] if c['down']]
 
 # ---------- camera: speaker position (bubble crop centre = median over the whole recording) ----------
-CWN, CHN, CDUR = probe(src('camera'))
-raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src('camera'), '-vf', 'fps=5,scale=480:-2', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True).stdout
-ch = len(raw) // (480 * 3)
-cam = np.frombuffer(raw, np.uint8)[: (len(raw) // (480 * 270 * 3)) * 480 * 270 * 3].reshape(-1, 270, 480, 3).astype(int) if CHN * 480 // CWN == 270 else None
-k = CWN / 480
-bg = cam[:, 0:6].reshape(-1, 3).mean(0)                               # backdrop colour from the top rows
-fg = np.abs(cam - bg).sum(3) > 60
-tops, xs = [], []
-for f in fg:
-    rows = np.nonzero(f[:, 60:420].sum(1) > 3)[0]
-    if not len(rows): continue
-    top = rows[0]; cols = np.nonzero(f[top:top + 40, :].sum(0) > 2)[0]
-    tops.append(top * k); xs.append(cols.mean() * k)
-tops, xs = np.array(tops), np.array(xs)
-subject = {'subject_x_median': int(np.median(xs)), 'subject_x_range': [int(xs.min()), int(xs.max())],
-           'head_top_px': {'min': int(tops.min()), 'median': int(np.median(tops))},
-           'top_rows_clean': bool(fg[:, :int(tops.min() / k) - 2].sum() == 0),
-           'bubble_note': 'bubble = square of full camera height centred on subject_x_median; check head fits inside the squircle'}
-half = CHN / 2
-if xs.min() - half < 0 or xs.max() + half > CWN: subject['warning'] = 'speaker moves near the frame edge; check the bubble crop at the extremes'
+subject, CWN, CHN = None, None, None
+if PJ.get('camera') and PJ['sources'].get('camera'):
+    CWN, CHN, CDUR = probe(src('camera'))
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src('camera'), '-vf', 'fps=5,scale=480:-2', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True).stdout
+    ch = len(raw) // (480 * 3)
+    cam = np.frombuffer(raw, np.uint8)[: (len(raw) // (480 * 270 * 3)) * 480 * 270 * 3].reshape(-1, 270, 480, 3).astype(int) if CHN * 480 // CWN == 270 else None
+    k = CWN / 480
+    bg = cam[:, 0:6].reshape(-1, 3).mean(0)                               # backdrop colour from the top rows
+    fg = np.abs(cam - bg).sum(3) > 60
+    tops, xs = [], []
+    for f in fg:
+        rows = np.nonzero(f[:, 60:420].sum(1) > 3)[0]
+        if not len(rows): continue
+        top = rows[0]; cols = np.nonzero(f[top:top + 40, :].sum(0) > 2)[0]
+        tops.append(top * k); xs.append(cols.mean() * k)
+    tops, xs = np.array(tops), np.array(xs)
+    subject = {'subject_x_median': int(np.median(xs)), 'subject_x_range': [int(xs.min()), int(xs.max())],
+               'head_top_px': {'min': int(tops.min()), 'median': int(np.median(tops))},
+               'top_rows_clean': bool(fg[:, :int(tops.min() / k) - 2].sum() == 0),
+               'bubble_note': 'bubble = square of full camera height centred on subject_x_median; check head fits inside the squircle'}
+    half = CHN / 2
+    if xs.min() - half < 0 or xs.max() + half > CWN: subject['warning'] = 'speaker moves near the frame edge; check the bubble crop at the extremes'
 
 # ---------- cursor clock: which cursor-log time does each screen frame show? ----------
 # On frames where the screen changes locally while the mouse moves (hover states, crosshairs), the change sits under the
 # mouse. Score candidate offsets by the distance from the predicted mouse to the nearest changed pixel. Weak on its own
 # (Cap measured +0.022 s against a chart crosshair, 2 px); use it to confirm project.json cursor_clock_offset.
-pts = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
+clock = None
+SKIP_CLOCK = PJ.get('skip_clock_estimate', False)   # the estimate decodes every frame at 864 wide: too much memory on a 120 fps CFR source
+pts = [] if SKIP_CLOCK else np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
                '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
 Wc, Hc = 864, int(round(864 * DHN / DWN / 2)) * 2
-raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src('display'), '-fps_mode', 'passthrough', '-vf', f'scale={Wc}:{Hc},format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
-P = np.frombuffer(raw, np.uint8).reshape(-1, Hc, Wc).astype(np.int16); pts = pts[:len(P)]
+raw = b'' if SKIP_CLOCK else subprocess.run(['ffmpeg', '-v', 'error', '-i', src('display'), '-fps_mode', 'passthrough', '-vf', f'scale={Wc}:{Hc},format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
+P = np.frombuffer(raw, np.uint8).reshape(-1, Hc, Wc); pts = pts[:len(P)]
 cand = []
 for i in range(1, len(P)):
-    dmask = np.abs(P[i] - P[i - 1]) > 12; f = dmask.mean()
+    dmask = np.abs(P[i].astype(np.int16) - P[i - 1]) > 12; f = dmask.mean()
     if 0.00005 < f < 0.02:
         v = np.hypot(np.interp(pts[i] + .06, MT, MX) - np.interp(pts[i] - .06, MT, MX), np.interp(pts[i] + .06, MT, MY) - np.interp(pts[i] - .06, MT, MY))
         if v > 0.004: ys, xs = np.nonzero(dmask); cand.append((pts[i], xs, ys))
@@ -81,7 +85,6 @@ def _score(dd):
         x = np.interp(p + dd, MT, MX) * Wc; y = np.interp(p + dd, MT, MY) * Hc
         s += min(np.abs(xs - x).min(), 50) + min(np.abs(ys - y).min(), 50)
     return s / max(1, len(cand))
-clock = None
 if len(cand) > 30:
     sc = sorted((_score(dd), dd) for dd in np.arange(-0.06, 0.0801, 0.005))
     clock = {'estimate': round(float(sc[0][1]), 3), 'frames_used': len(cand), 'score_spread': round(float(sc[-1][0] - sc[0][0]), 2)}

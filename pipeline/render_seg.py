@@ -41,7 +41,7 @@ class Sources:
         self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / 120:.6f}', '-i', src('display'), '-vf', f'crop={DW}:{DH}:{CX0}:{CY0}',
                                       '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE, bufsize=10**8)
         self.cam = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
-                                    stdout=subprocess.PIPE, bufsize=10**8)
+                                    stdout=subprocess.PIPE, bufsize=10**8) if HAS_CAM else None
         self.db = np.empty(DW * DH * 3, np.uint8); self.cb = np.empty(CAM_W * CAM_H * 3, np.uint8); self.di = self.d0 - 1; self.ci = self.c0 - 1
     def _read(self, p, buf):
         mv = memoryview(buf); got = 0
@@ -62,11 +62,13 @@ class Sources:
             if not self._read(self.cam, self.cb): break
             self.ci += 1
         return self.cb.reshape(CAM_H, CAM_W, 3)
-    def close(self): self.disp.kill(); self.cam.kill()
+    def close(self):
+        self.disp.kill()
+        if self.cam: self.cam.kill()
 
 def comp_frame(src_, n):
     """edited-clip frame n -> 4K BGR frame"""
-    te = n / FPS; ta = e2a(te); out = np.empty((OUT_H, OUT_W, 3), np.uint8); e = cam_at(ta)
+    te = n / FPS; ta = e2a(te); out = np.empty((OUT_H, OUT_W, 3), np.uint8); e = cam_at(ta) if HAS_CAM else 1.0
     if e > 0:
         z, cu, cv_ = zoom_at(ta); s_ = src_.disp_frame(int(round((ta - DOFF) * 120)))
         M = np.array([[DW / (OUT_W * z), 0, (cu - 0.5 / z) * DW], [0, DH / (OUT_H * z), (cv_ - 0.5 / z) * DH]], np.float32)
@@ -75,6 +77,7 @@ def comp_frame(src_, n):
         CUR.draw(out, ox + (tx - x) * 3, oy + (ty - y) * 3, rot, press, 3)     # cursor keeps its size through zooms
     else:
         src_.disp_frame(int(round((ta - DOFF) * 120)))
+    if not HAS_CAM: return out
     cf = src_.cam_frame(int(ta * 30))
     # camera rect: full frame -> bubble; size geometric, centre linear
     rw = OUT_W * (BUB / OUT_W) ** e; rh = OUT_H * (BUB / OUT_H) ** e

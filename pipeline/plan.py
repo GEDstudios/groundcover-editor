@@ -14,11 +14,14 @@ BANNER = PJ.get('banner_fill')                # native px x0,y0,x1,y1 filled wit
 SEGS = [tuple(s) for s in PJ['segments']]
 VOICE_END = PJ['voice_end']
 ZOOMS = [tuple(z) for z in PJ['zooms']]
-CAM = [tuple(c) for c in PJ['camera']['moves']]
-BUB = PJ['camera']['bubble_px']; BUB_M = PJ['camera']['margin_px']
-CAM_W, CAM_H = PJ['camera'].get('size', [1920, 1080])
+HAS_CAM = bool(PJ.get('camera')) and bool(PJ['sources'].get('camera'))   # screen-only recordings: camera null
+_C = PJ['camera'] if HAS_CAM else {'moves': [], 'bubble_px': 406, 'margin_px': 80, 'subject_x': 960}
+CAM = [tuple(c) for c in _C['moves']]
+BUB = _C['bubble_px']; BUB_M = _C['margin_px']
+CAM_W, CAM_H = _C.get('size', [1920, 1080])
 # bubble framing = full-screen framing: a square of the FULL camera height, centred on the speaker (measured, see analyze.py)
-BUB_CROP = (PJ['camera']['subject_x'], CAM_H / 2, CAM_H)
+BUB_CROP = (_C['subject_x'], CAM_H / 2, CAM_H)
+DRIFT = PJ.get('drift')        # {'rate': 0.006, 'max': 0.04}: slow linear push-in while zoomed in (skill: Plan zooms); null = none
 
 def _starts():
     out, acc = [], 0.0
@@ -47,15 +50,26 @@ def bez(x1, y1, x2, y2):
 MOVE = bez(.7, 0, .3, 1)
 def ease(x): return float(MOVE(np.array(x)))
 
+def _drift(z1, held, hold_len):
+    """push-in factor for a view at zoom z1 held for `held` s of a `hold_len` s hold. Full screen stays still.
+    Linear at DRIFT.rate per second; on holds long enough to pass DRIFT.max the rate is slowed so it never stops."""
+    if not DRIFT or z1 <= 1.0001 or held <= 0: return 1.0
+    r, m = DRIFT['rate'], DRIFT['max']
+    if hold_len and hold_len * r > m: r = m / hold_len
+    return 1.0 + r * held
+
 def zoom_at(ta):
-    """(z, cu, cv): size interpolated geometrically, centre linearly, on the Move curve; clamped to the frame"""
+    """(z, cu, cv): size interpolated geometrically, centre linearly, on the Move curve; clamped to the frame.
+    While zoomed in, the held view drifts in slowly (DRIFT); the next move starts from the drifted size, so nothing jumps."""
     z, cu, cv = 1.0, 0.5, 0.5
-    for t0, t1, z1, u1, v1 in ZOOMS:
+    for i, (t0, t1, z1, u1, v1) in enumerate(ZOOMS):
         if ta <= t0: break
         e = ease((min(ta, t1) - t0) / (t1 - t0))
         z = z * (z1 / z) ** e; cu = cu + (u1 - cu) * e; cv = cv + (v1 - cv) * e
         if ta < t1: break
-        z, cu, cv = z1, u1, v1
+        nxt = ZOOMS[i + 1][0] if i + 1 < len(ZOOMS) else ta
+        hold_len = (nxt - t1) if i + 1 < len(ZOOMS) else None
+        z = z1 * _drift(z1, min(ta, nxt) - t1, hold_len); cu, cv = u1, v1
     h = 0.5 / z
     return z, min(max(cu, h), 1 - h), min(max(cv, h), 1 - h)
 
