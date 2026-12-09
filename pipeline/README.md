@@ -35,6 +35,28 @@ Set `GC_PROJECT=/path/to/project` (or run from inside it). The scripts sit next 
 
 Steps 9 and 10 can run at the same time on different machines: the compositor chunks don't depend on the template.
 
+## Title card
+
+`title-card/` replaces a badly designed title card with the landscape title card (the recipe and the rules for when to use
+it are in the groundcover-motion skill, under Landscape title card and Replacing a bad title card).
+
+| File | What it is |
+|---|---|
+| `title-card-art.svg` | The designer's card with its title removed, its parts grouped, and hidden hill extensions for the rise |
+| `title-card-reference.svg` | The designer's original, with an example title: the card must match it on frame 242 |
+| `title-card.js` | The timeline, as a pure function of time (`TitleCard.seek(t)`), from the landscape outro's own keyframes |
+| `render_title_card.py` | Renders PNG frames with alpha plus `card.json`, using the Degular font from `../../index.html` |
+
+```
+python3 title-card/render_title_card.py --title "Cursor Cloud Agents\nconnector with groundcover" --out build/title_card
+    --scale 2 (4K, default) or 1; --after when the card follows footage; --still T for one frame; --font FILE for a full
+    Degular Display Medium (the editor's copy has only A-Z a-z 0-9 space . ,; the script refuses other characters)
+```
+
+The card is 5.53 s and silent. Its alpha reveals the next clip under the lake's edge (and, with `--after`, keeps the
+previous clip showing until the sky has risen over it), so overlay the frames on the footage. About 0.4 s a frame at
+1080p, more at 4K: render once, then check stills.
+
 ## Corrections
 
 Edit `project.json` (and rerun step 5 if cuts or clicks changed), then `render_seg.py changed T0 T1` with the timeline
