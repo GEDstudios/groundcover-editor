@@ -5373,10 +5373,10 @@ const SHOW = (() => {
 const W = 1920, H = 1080, INK = '#101828', FPS = 60;
 // (the static CLAPPER_SVG art is replaced by CLAP, drawn from the .aep)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const SCHEMES = {
-  yellow: { label: 'Yellow', bg: '#FDF4D8', tile: '#F9D97B' },
-  green:  { label: 'Green',  bg: '#E0F5E7', tile: '#A1DEB5' },
-  purple: { label: 'Purple', bg: '#F3ECF7', tile: '#E6D0F3' },
+const SCHEMES = {   // one off-white background on every colour; only the cards carry the colour (Figma, Dec 2026)
+  yellow: { label: 'Yellow', bg: '#F9F4F2', tile: '#F9D97B' },
+  green:  { label: 'Green',  bg: '#F9F4F2', tile: '#A1DEB5' },
+  purple: { label: 'Purple', bg: '#F9F4F2', tile: '#E6D0F3' },
 };
 let scheme = 'yellow';
 const SC = () => SCHEMES[scheme] || SCHEMES.yellow;
