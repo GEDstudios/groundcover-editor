@@ -23,6 +23,9 @@ X264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p
         '-x264-params', 'keyint=120:min-keyint=120:scenecut=0:open-gop=0',
         '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
 DW, DH = CW, CH
+RX0, RY0 = min(CX0, ZB[0]), min(CY0, ZB[1])                     # the source region read: crop plus any zoom bounds beyond it
+RW, RH = max(CX0 + CW, ZB[2]) - RX0, max(CY0 + CH, ZB[3]) - RY0
+OX, OY = CX0 - RX0, CY0 - RY0                                     # crop origin inside the read region
 CUR = Cursor(size=0.6, press_tilt=27 if PJ.get('cursor', {}).get('press', 'fun') == 'fun' else 20,
              fill=PJ.get('cursor', {}).get('fill', '#EAB20B'), stroke=PJ.get('cursor', {}).get('stroke', '#FDF4D8'))
 _ST = None
@@ -31,18 +34,23 @@ def ST():
     if _ST is None: _ST = json.load(open(B('cursor_states.json')))
     return _ST
 def bounds():
-    m = B('tpl_map.json') if os.path.exists(B('tpl_map.json')) else B('tpl_bounds.json')
-    return json.load(open(m))
+    """tpl_bounds.json (written by template.py layout/mix) is the truth; tpl_map.json (written by export) adds the
+    short-clip mapping, and is used only if it was made for the same bounds, so a stale export never wins."""
+    bd = json.load(open(B('tpl_bounds.json')))
+    if os.path.exists(B('tpl_map.json')):
+        m = json.load(open(B('tpl_map.json')))
+        if all(m.get(k) == bd[k] for k in ('clip0', 'tpl_a', 'tpl_b', 'n_tl')): return m
+    return bd
 
 class Sources:
     """sequential readers for the screen (DFPS CFR grid, 120 for Cap) and camera, starting near abs time ta0"""
     def __init__(self, ta0):
         self.d0 = max(0, int(round((ta0 - DOFF) * DFPS)) - 2); self.c0 = max(0, int(ta0 * 30) - 1)
-        self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / DFPS:.6f}', '-i', src('display'), '-vf', f'crop={DW}:{DH}:{CX0}:{CY0}',
+        self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / DFPS:.6f}', '-i', src('display'), '-vf', f'crop={RW}:{RH}:{RX0}:{RY0}',
                                       '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE, bufsize=10**8)
-        self.cam = None if NO_CAM else subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
+        self.cam = None if not HAS_CAM else subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
                                     stdout=subprocess.PIPE, bufsize=10**8)
-        self.db = np.empty(DW * DH * 3, np.uint8); self.cb = np.empty(CAM_W * CAM_H * 3, np.uint8); self.di = self.d0 - 1; self.ci = self.c0 - 1
+        self.db = np.empty(RW * RH * 3, np.uint8); self.cb = np.empty(CAM_W * CAM_H * 3, np.uint8); self.di = self.d0 - 1; self.ci = self.c0 - 1
     def _read(self, p, buf):
         mv = memoryview(buf); got = 0
         while got < len(buf):
@@ -54,8 +62,8 @@ class Sources:
         while self.di < i:
             if not self._read(self.disp, self.db): break
             self.di += 1
-        f = self.db.reshape(DH, DW, 3)
-        if BANNER: f[max(0, BANNER[1] - CY0):BANNER[3] - CY0, max(0, BANNER[0] - CX0):BANNER[2] - CX0] = 255
+        f = self.db.reshape(RH, RW, 3)
+        if BANNER: f[max(0, BANNER[1] - RY0):BANNER[3] - RY0, max(0, BANNER[0] - RX0):BANNER[2] - RX0] = 255
         return f
     def cam_frame(self, i):
         while self.ci < i:
@@ -71,13 +79,13 @@ def comp_frame(src_, n):
     te = n / FPS; ta = e2a(te); out = np.empty((OUT_H, OUT_W, 3), np.uint8); e = cam_at(ta)
     if e > 0:
         z, cu, cv_ = zoom_at(ta); s_ = src_.disp_frame(int(round((ta - DOFF) * DFPS)))
-        M = np.array([[DW / (OUT_W * z), 0, (cu - 0.5 / z) * DW], [0, DH / (OUT_H * z), (cv_ - 0.5 / z) * DH]], np.float32)
+        M = np.array([[DW / (OUT_W * z), 0, (cu - 0.5 / z) * DW + OX], [0, DH / (OUT_H * z), (cv_ - 0.5 / z) * DH + OY]], np.float32)
         cv2.warpAffine(s_, M, (OUT_W, OUT_H), dst=out, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
         x, y, tx, ty, rot, press = ST()[min(n, len(ST()) - 1)]; ox, oy = uv_to_out(x / 1280, y / 720, ta)
         CUR.draw(out, ox + (tx - x) * 3, oy + (ty - y) * 3, rot, press, 3)     # cursor keeps its size through zooms
     else:
         src_.disp_frame(int(round((ta - DOFF) * DFPS)))
-    if NO_CAM: return out
+    if not HAS_CAM: return out
     cf = src_.cam_frame(int(ta * 30))
     # camera rect: full frame -> bubble; size geometric, centre linear
     rw = OUT_W * (BUB / OUT_W) ** e; rh = OUT_H * (BUB / OUT_H) ** e

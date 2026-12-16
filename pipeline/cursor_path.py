@@ -175,17 +175,48 @@ for a, b in gaps:
 # ---------- lockstep: on the real path the cursor shows the moment of the screen frame on screen ----------
 # The screen recording only captures a frame when something changes (often ~30 fps); a 60 fps cursor runs up to a frame
 # ahead of the hover states under it. The renderer reads the screen on a 120 fps grid (ffmpeg CFR: an input frame with
-# time p lands on grid index round(p * 120) and is repeated until the next one), so find that frame for each output time.
+# time p lands on grid index round(p * DFPS) and is repeated until the next one), so find that frame for each output time.
 import subprocess
 _PTS = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
                 '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
-_GRID = np.round(_PTS * 120).astype(int)
+_GRID = np.round(_PTS * DFPS).astype(int)
 def shown_abs(ta):
-    k = int(round((ta - DOFF) * 120)); j = np.searchsorted(_GRID, k, side='right') - 1
+    k = int(round((ta - DOFF) * DFPS)); j = np.searchsorted(_GRID, k, side='right') - 1
     return float(_PTS[max(0, j)]) + DOFF
 def in_real(t): return any(a <= t < b for a, b in ext)
 
+# ---------- smooth mode (project.json cursor.mode = 'smooth') ----------
+# Instead of designed hops: the real path everywhere, heavily smoothed (zero-lag Gaussian, cursor.sigma s) through idle
+# travel and exact (cursor.sigma_react s) wherever the screen reacts to the mouse, it is on something interactive, or it
+# presses; the two blend over cursor.ramp s so the hand-off never jumps.
+_CUR = PJ.get('cursor') or {}
+SMOOTH = _CUR.get('mode') == 'smooth'
+if SMOOTH:
+    def _gauss(x, sigma):
+        r = int(np.ceil(3 * sigma * HZ)); kk = np.exp(-0.5 * (np.arange(-r, r + 1) / (sigma * HZ)) ** 2); kk /= kk.sum()
+        pp = np.pad(x, ((r, r), (0, 0)), mode='edge')
+        return np.stack([np.convolve(pp[:, j], kk, 'valid') for j in range(2)], 1)
+    HEAVY = _gauss(raw, float(_CUR.get('sigma', 0.12)))
+    # reactive: lightly smoothed. 0.04 s keeps the tip within ~5 units (7 px at 1080) across its path 99% of the time,
+    # and at most ~50 ms along it, so hover states, tooltips and crosshairs stay under the tip
+    LIGHT = _gauss(raw, float(_CUR.get('sigma_react', 0.04)))
+    RAMP = float(_CUR.get('ramp', 0.3))
+    inside = np.zeros(len(ts), bool)
+    for a, b in iv: inside[(ts >= a) & (ts < b)] = True
+    # distance (s) to the nearest reactive sample, then a smoothstep ramp
+    idx = np.where(inside)[0]
+    if len(idx):
+        pos = np.searchsorted(idx, np.arange(len(ts)))
+        dl = np.abs(np.arange(len(ts)) - idx[np.clip(pos - 1, 0, len(idx) - 1)]); dr = np.abs(idx[np.clip(pos, 0, len(idx) - 1)] - np.arange(len(ts)))
+        dist = np.minimum(dl, dr) / HZ
+    else: dist = np.full(len(ts), 1e9)
+    x = np.clip(1 - dist / RAMP, 0, 1); W = x * x * (3 - 2 * x)
+    BLEND = W[:, None] * LIGHT + (1 - W[:, None]) * HEAVY
+    print(f'smooth mode: sigma {_CUR.get("sigma", 0.12)} s idle, {_CUR.get("sigma_react", 0.04)} s reactive; reactive share {W.mean():.0%}')
+    def _blend_at(t): return BLEND[min(len(ts) - 1, max(0, int(round(t * HZ))))]
+
 def final_pos(t):
+    if SMOOTH: return _blend_at(shown_abs(t) if W[min(len(ts) - 1, max(0, int(round(t * HZ))))] > 0.5 else t)
     for a, b, mv, Pa, Pb in plans:
         if a <= t < b and mv is not None:
             p = Pa
