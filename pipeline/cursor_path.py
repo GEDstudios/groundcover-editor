@@ -175,13 +175,13 @@ for a, b in gaps:
 # ---------- lockstep: on the real path the cursor shows the moment of the screen frame on screen ----------
 # The screen recording only captures a frame when something changes (often ~30 fps); a 60 fps cursor runs up to a frame
 # ahead of the hover states under it. The renderer reads the screen on a 120 fps grid (ffmpeg CFR: an input frame with
-# time p lands on grid index round(p * 120) and is repeated until the next one), so find that frame for each output time.
+# time p lands on grid index round(p * DFPS) and is repeated until the next one), so find that frame for each output time.
 import subprocess
 _PTS = np.array(sorted(float(x.strip(',')) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time',
                 '-of', 'csv=p=0', src('display')], capture_output=True, text=True).stdout.split() if x.strip(',')))
-_GRID = np.round(_PTS * 120).astype(int)
+_GRID = np.round(_PTS * DFPS).astype(int)
 def shown_abs(ta):
-    k = int(round((ta - DOFF) * 120)); j = np.searchsorted(_GRID, k, side='right') - 1
+    k = int(round((ta - DOFF) * DFPS)); j = np.searchsorted(_GRID, k, side='right') - 1
     return float(_PTS[max(0, j)]) + DOFF
 def in_real(t): return any(a <= t < b for a, b in ext)
 
