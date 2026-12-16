@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Title card timeline</title>
+<style>
+/*FONT*/
+:root{
+  --bg:#0f1115; --panel:#161920; --panel2:#1c2029; --line:#2a2f3a; --line2:#353b48;
+  --text:#e7e9ee; --dim:#8b93a5; --faint:#5b6273; --play:#ff5a4f;
+  --c-cut:#ff5a4f; --c-title:#f6c343; --c-land:#3fb68b; --c-water:#4ea3ff; --c-flower:#e58ad8; --c-sun:#ffb36b;
+  --label:208px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+.app{max-width:1440px;margin:0 auto;padding:20px 20px 40px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+header h1{font-size:17px;font-weight:600;margin:0;letter-spacing:.01em}
+header .meta{color:var(--dim)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:1000px){.top{grid-template-columns:1fr}}
+.stage{background:#000;border-radius:10px;overflow:hidden;position:relative;aspect-ratio:16/9;border:1px solid var(--line)}
+.stage svg{display:block;width:100%;height:100%}
+.stage .tc{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:6px;font:600 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;letter-spacing:.03em}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:14px}
+.side h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 6px;font-weight:600}
+.big{font:600 28px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.big small{font-size:13px;color:var(--dim);margin-left:6px}
+.controls{display:flex;gap:6px;flex-wrap:wrap}
+.btn{background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:6px 10px;cursor:pointer;min-width:36px}
+.btn:hover{border-color:#4a5263}
+.btn.on{background:#2b3240;border-color:#5a647a}
+.btn.primary{background:var(--play);border-color:var(--play);color:#fff;font-weight:600;min-width:72px}
+textarea{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:8px;color:var(--text);resize:vertical;min-height:56px;font:inherit}
+.now{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.now div{display:flex;gap:8px;align-items:center;color:var(--dim)}
+.now div b{color:var(--text);font-weight:500}
+.dot{width:8px;height:8px;border-radius:2px;flex:none}
+.kbd{color:var(--faint);font-size:12px}
+.tl{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;user-select:none}
+.tl-head,.row{display:grid;grid-template-columns:var(--label) 1fr}
+.tl-head{position:sticky;top:0;z-index:3;background:var(--panel2);border-bottom:1px solid var(--line)}
+.tl-head .lab{padding:8px 12px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:flex-end}
+.ruler{position:relative;height:46px;cursor:ew-resize}
+.lane{position:relative;height:30px;border-left:1px solid var(--line)}
+.row{border-bottom:1px solid #1f232c;cursor:pointer}
+.row:hover{background:#1a1e26}
+.row.sel{background:#202634}
+.row .lab{padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:30px}
+.row .lab span{overflow:hidden;text-overflow:ellipsis}
+.grp{display:grid;grid-template-columns:var(--label) 1fr;background:#12151b;border-bottom:1px solid var(--line)}
+.grp .lab{padding:6px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:600;display:flex;gap:8px;align-items:center}
+.grp .lane{height:26px}
+.bar{position:absolute;top:5px;height:20px;border-radius:5px;border:1px solid;overflow:hidden;font-size:11px;line-height:18px;padding:0 7px;white-space:nowrap;text-overflow:ellipsis;color:#fff}
+.bar.drift{border-style:dashed;opacity:.75}
+.kf{position:absolute;top:10px;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);border:1px solid #0f1115;z-index:2}
+.marker{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--c-cut);z-index:2}
+.marker span{position:absolute;top:5px;left:5px;font-size:11px;color:var(--c-cut);font-weight:600;white-space:nowrap}
+.marker.end span{left:auto;right:7px}
+canvas.spark{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.ph{position:absolute;top:0;bottom:0;width:0;border-left:1.5px solid var(--play);pointer-events:none;z-index:4}
+.ph-head{position:absolute;top:0;transform:translateX(-50%);background:var(--play);color:#fff;font:600 11px/1 ui-monospace,Menlo,monospace;padding:4px 6px;border-radius:4px;z-index:5;pointer-events:none;white-space:nowrap}
+.tracks{position:relative}
+.graph{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px 6px}
+.graph-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.graph-top h3{margin:0;font-size:14px;font-weight:600}
+.graph-top .desc{color:var(--dim)}
+.graph-top .sp{flex:1}
+#graph{width:100%;height:280px;display:block;cursor:ew-resize}
+.events{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.events table{width:100%;border-collapse:collapse}
+.events th,.events td{text-align:left;padding:7px 12px;border-bottom:1px solid #1f232c;vertical-align:top}
+.events th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:600;background:var(--panel2)}
+.events td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
+.events tr{cursor:pointer}
+.events tbody tr:hover{background:#1a1e26}
+.events code{color:#c9d1e3;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>groundcover landscape title card · timeline</h1>
+    <span class="meta">5.00 s · 60 fps · 300 frames · 1920 × 1080 · cut in, cut out · silent</span>
+  </header>
+
+  <div class="top">
+    <div class="stage" id="stage">
+      <!--ART-->
+      <div class="tc" id="stageTc">00:00</div>
+    </div>
+    <div class="side">
+      <div>
+        <h2>Timecode</h2>
+        <div class="big" id="bigTc">0.00 s<small>f 0</small></div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="playBtn">Play</button>
+        <button class="btn" id="startBtn" title="Start (Home)">|◀</button>
+        <button class="btn" id="prevBtn" title="Previous frame (←)">◀</button>
+        <button class="btn" id="nextBtn" title="Next frame (→)">▶</button>
+        <button class="btn" id="endBtn" title="End (End)">▶|</button>
+        <button class="btn on" id="loopBtn">Loop</button>
+        <button class="btn" id="slowBtn">¼ speed</button>
+      </div>
+      <div class="kbd">Space play · ← → one frame · Shift + ← → ten frames · drag the ruler or the graph to scrub</div>
+      <div>
+        <h2>Title</h2>
+        <textarea id="titleIn" spellcheck="false">Cursor Cloud Agents
+connector with groundcover</textarea>
+      </div>
+      <div>
+        <h2>Moving now</h2>
+        <div class="now" id="now"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tl" id="tl">
+    <div class="tl-head">
+      <div class="lab">Layer</div>
+      <div class="ruler" id="ruler"><canvas class="spark" id="rulerCv"></canvas></div>
+    </div>
+    <div class="tracks" id="tracks"></div>
+  </div>
+
+  <div class="graph">
+    <div class="graph-top">
+      <h3 id="gTitle"></h3><span class="desc" id="gDesc"></span><span class="sp"></span>
+      <button class="btn on" id="gVal">Value</button><button class="btn" id="gSpd">Speed</button>
+    </div>
+    <canvas id="graph"></canvas>
+  </div>
+
+  <div class="events">
+    <table>
+      <thead><tr><th>Time</th><th>Frame</th><th>Layer</th><th>What happens</th><th>Curve</th></tr></thead>
+      <tbody id="evBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+/*CARDJS*/
+</script>
+<script>
+(() => {
+const FPS = 60, DUR = 5, NF = Math.round(DUR * FPS);
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const svg = document.getElementById('card');
+const T = TitleCard.T;
+const L = T.LAND;   // the landscape's clock runs this far behind the card's
+
+/* ---------- the layers, with every move as it is built in title-card.js (card seconds) ---------- */
+const ENTER = '0, 0, 0, 1';
+const line = i => T.TEXT + i * T.STAGGER;
+function layers(nLines) {
+  const land = (name, id, big, settle, y2, s1) => ({ group: 'land', name, id, prop: 'y', unit: 'px', segs: [
+    { a: 0, b: T.LANDED + L, what: `Rises ${big} px from below the frame`, curve: `0.001, 0, 0, ${y2}` },
+    { a: T.LANDED + L, b: T.SETTLED + L, what: `Settles the last ${settle} px`, curve: `0.309, ${s1}, 0.642, 1` } ] });
+  const out = [
+    { group: 'cut', name: 'Cut in', marker: 0 }, { group: 'cut', name: 'Cut out', marker: DUR, end: true },
+  ];
+  for (let i = 0; i < nLines; i++) out.push({ group: 'title', name: `Title line ${i + 1}`, id: 'line' + i, prop: 'y', unit: 'px', segs: [
+    { a: line(i), b: line(i) + T.TEXT_DUR, what: `Rises ${Math.round(T.TEXT_RISE)} px (0.8 × font size) into place, full opacity`, curve: ENTER },
+    { a: line(i) + T.TEXT_DUR, b: DUR, what: 'Rests until the cut', rest: true } ] });
+  out.push(
+    land('Back hill', 'hillBack', 472, 20, 0.871, 0.662),
+    land('Middle hill', 'hillMid', 572, 22, 0.872, 0.748),
+    land('Front hill', 'hillFront', 832, 26, 0.873, 0.927),
+    { group: 'water', name: 'Lake + reflection', id: 'water', prop: 'y', unit: 'px', segs: [
+      { a: 0, b: T.LANDED + L, what: 'Rises 1209 px (112% fh) from below the frame, in front of the hills’ lower slopes', curve: '0.001, 0, 0, 0.899' },
+      { a: T.LANDED + L, b: T.SETTLED + L, what: 'Settles the last 45 px', curve: '0.309, 0.601, 0.642, 1' } ] },
+    { group: 'water', name: 'Front pad', id: 'padB', prop: 'x', unit: 'px', segs: [
+      { a: 0.02 + L, b: 3.22 + L, what: 'Slides in 598 px from the left (rides the lake up)', curve: ENTER },
+      { a: 0, b: DUR, what: 'Drifts right 19.8 px/s', curve: 'linear', drift: true } ] },
+    { group: 'water', name: 'Pad by the flower', id: 'padA', prop: 'x', unit: 'px', segs: [
+      { a: 0.58 + L, b: 3.78 + L, what: 'Slides in 598 px from the left', curve: ENTER },
+      { a: 0, b: DUR, what: 'Drifts right 14.1 px/s', curve: 'linear', drift: true } ] },
+    { group: 'water', name: 'Far pad', id: 'padC', prop: 'x', unit: 'px', segs: [
+      { a: 0.54 + L, b: 3.74 + L, what: 'Slides in 314 px from the right', curve: ENTER },
+      { a: 0, b: DUR, what: 'Drifts right 9.9 px/s', curve: 'linear', drift: true } ] },
+    { group: 'flower', name: 'Flower, centre petals', id: 'petalFM', prop: 'scale', unit: '%', segs: [
+      { a: T.BLOOM + L, b: T.BLOOM + L + 1.6, what: 'Grow from one point at the foot, 12% → 100%', curve: ENTER } ] },
+    { group: 'flower', name: 'Flower, back side petals', id: 'petalBR', prop: 'rot', unit: '°', segs: [
+      { a: T.BLOOM + L, b: T.BLOOM + L + 2.0, what: 'Grow 12% → 100%', curve: ENTER },
+      { a: T.BLOOM + L, b: T.BLOOM + L + 2.8, what: 'Open out from 34° to upright', curve: '0.46, 0, 0.2, 1', drift: true } ] },
+    { group: 'flower', name: 'Flower, front side petals', id: 'petalFR', prop: 'rot', unit: '°', segs: [
+      { a: T.BLOOM + L, b: T.BLOOM + L + 1.6, what: 'Grow 12% → 100%', curve: ENTER },
+      { a: T.BLOOM + L, b: T.BLOOM + L + 2.0, what: 'Open out from 47° to upright', curve: '0.46, 0, 0.2, 1', drift: true } ] },
+    { group: 'flower', name: 'Flower reflection', id: 'flowerReflection', prop: 'scale', unit: '%', segs: [
+      { a: T.BLOOM + L + 0.2, b: T.BLOOM + L + 2.2, what: 'Grows 12% → 100%, 0.2 s after the flower', curve: ENTER } ] },
+    { group: 'flower', name: 'Flower drift', id: 'flowerRide', prop: 'x', unit: 'px', segs: [
+      { a: 0, b: DUR, what: 'Drifts right 15.5 px/s with its pad', curve: 'linear', drift: true } ] },
+    { group: 'sun', name: 'Sun glow', id: 'sun', prop: 'y', unit: 'px', segs: [
+      { a: T.SUN + L, b: 3.42 + L, what: 'Rises 864 px (80% fh)', curve: '0.001, 0, 0, 0.681' },
+      { a: 3.42 + L, b: DUR, what: 'Keeps rising slowly', curve: '0.168, 0.639, 0.829, 0.4', drift: true } ] },
+  );
+  return out;
+}
+const GROUPS = { cut: 'Cuts', title: 'Title', land: 'Hills', water: 'Lake, pads', flower: 'Flower', sun: 'Sun' };
+const COLOR = { cut: '--c-cut', title: '--c-title', land: '--c-land', water: '--c-water', flower: '--c-flower', sun: '--c-sun' };
+
+/* ---------- sample the real card at every frame ---------- */
+function readTr(el) {
+  const s = (el && el.getAttribute('transform')) || '', o = { x: 0, y: 0, rot: 0, scale: 1 };
+  const tr = [...s.matchAll(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/g)];
+  if (tr.length) { o.x = +tr[0][1]; o.y = +tr[0][2]; }
+  const r = s.match(/rotate\(([-\d.e]+)\)/); if (r) o.rot = +r[1];
+  const sc = s.match(/scale\(([-\d.e]+)\)/); if (sc) o.scale = +sc[1];
+  return o;
+}
+let TRACKS = [], SAMPLES = {};
+function sample() {
+  const lines = [...svg.getElementById('title').children];
+  TRACKS = layers(lines.length);
+  SAMPLES = {};
+  for (const tk of TRACKS) if (tk.id) SAMPLES[tk.id] = new Float64Array(NF + 1);
+  for (let f = 0; f <= NF; f++) {
+    TitleCard.seek(f / FPS);
+    for (const tk of TRACKS) {
+      if (!tk.id) continue;
+      const el = tk.id.startsWith('line') ? lines[+tk.id.slice(4)] : svg.getElementById(tk.id);
+      const v = readTr(el);
+      SAMPLES[tk.id][f] = tk.prop === 'scale' ? v.scale * 100 : v[tk.prop];
+    }
+  }
+}
+
+/* ---------- build the timeline ---------- */
+const tracksEl = $('tracks');
+let sel = null, ph, phHead;
+const pct = t => (t / DUR * 100) + '%';
+function build() {
+  tracksEl.innerHTML = '';
+  let g = null;
+  for (const tk of TRACKS) {
+    if (tk.group !== g) {
+      g = tk.group;
+      const gr = document.createElement('div'); gr.className = 'grp';
+      gr.innerHTML = `<div class="lab"><span class="dot" style="background:var(${COLOR[g]})"></span>${GROUPS[g]}</div><div class="lane"></div>`;
+      tracksEl.appendChild(gr);
+    }
+    const row = document.createElement('div'); row.className = 'row'; tk.row = row;
+    const col = css(COLOR[tk.group]);
+    row.innerHTML = `<div class="lab"><span>${tk.name}</span></div><div class="lane"></div>`;
+    const lane = row.querySelector('.lane');
+    if (tk.marker != null) {
+      const m = document.createElement('div'); m.className = 'marker' + (tk.end ? ' end' : '');
+      m.style.left = tk.end ? 'calc(100% - 2px)' : '0'; m.innerHTML = `<span>${tk.end ? 'Hard cut to the next clip · 5.00 s' : 'Hard cut from the previous clip · 0.00 s'}</span>`;
+      lane.appendChild(m);
+    } else {
+      for (const s of tk.segs) {
+        const b = document.createElement('div'); b.className = 'bar' + (s.drift ? ' drift' : '');
+        b.style.left = pct(s.a); b.style.width = `calc(${pct(s.b - s.a)} - 1px)`;
+        b.style.background = s.rest ? 'transparent' : col + (s.drift ? '22' : '40'); b.style.borderColor = col + (s.rest ? '55' : 'aa');
+        b.style.top = s.drift && tk.segs.length > 1 && !s.rest ? '17px' : '5px';
+        if (s.drift && tk.segs.length > 1) { b.style.height = '9px'; b.textContent = ''; }
+        else b.textContent = s.rest ? s.what : `${s.what} · ${s.curve === 'linear' ? 'linear' : 'cubic-bezier(' + s.curve + ')'}`;
+        b.title = `${s.what}\n${fmt(s.a)} → ${fmt(s.b)}${s.curve ? '\n' + (s.curve === 'linear' ? 'linear' : 'cubic-bezier(' + s.curve + ')') : ''}`;
+        lane.appendChild(b);
+        if (!s.rest && !s.drift) for (const t of [s.a, s.b]) {
+          const k = document.createElement('div'); k.className = 'kf'; k.style.left = pct(t); k.style.background = col; lane.appendChild(k);
+        }
+      }
+    }
+    row.addEventListener('click', () => { if (tk.id) select(tk); });
+    tracksEl.appendChild(row);
+  }
+  ph = document.createElement('div'); ph.className = 'ph'; tracksEl.appendChild(ph);
+  drawSparks(); events();
+  select(sel && TRACKS.find(t => t.name === sel.name) || TRACKS.find(t => t.id === 'line0'));
+}
+function sizeCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d));
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, r.width, r.height];
+}
+function drawSparks() {
+  for (const tk of TRACKS) {
+    if (!tk.spark) continue;
+    const [g, w, h] = sizeCanvas(tk.spark), v = SAMPLES[tk.id];
+    let lo = Infinity, hi = -Infinity; for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    if (hi - lo < 1e-6) continue;
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.2; g.beginPath();
+    for (let f = 0; f <= NF; f++) { const x = f / NF * w, y = 4 + (1 - (v[f] - lo) / (hi - lo)) * (h - 8); f ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+}
+
+/* ---------- ruler ---------- */
+function drawRuler() {
+  const [g, w, h] = sizeCanvas($('rulerCv'));
+  g.fillStyle = css('--dim'); g.strokeStyle = css('--line2'); g.font = '11px ui-monospace,Menlo,monospace'; g.textBaseline = 'top';
+  const pxPerF = w / NF, every = pxPerF > 7 ? 1 : pxPerF > 3 ? 2 : 5;
+  for (let f = 0; f <= NF; f += every) {
+    const x = Math.round(f * pxPerF) + .5, major = f % 30 === 0, mid = f % 6 === 0;
+    g.globalAlpha = major ? 1 : mid ? .8 : .45;
+    g.beginPath(); g.moveTo(x, h); g.lineTo(x, h - (major ? 18 : mid ? 10 : 5)); g.stroke();
+    if (major) {
+      g.globalAlpha = 1; const s = (f / FPS).toFixed(1) + 's', fr = 'f' + f;
+      const tx = f === NF ? x - g.measureText(s).width - 3 : x + 3;
+      g.fillStyle = css('--text'); g.fillText(s, tx, 6);
+      g.fillStyle = css('--faint'); g.fillText(fr, f === NF ? x - g.measureText(fr).width - 3 : x + 3, 19); g.fillStyle = css('--dim');
+    }
+  }
+  g.globalAlpha = 1;
+  phHead = phHead || Object.assign(document.createElement('div'), { className: 'ph-head' });
+  $('ruler').appendChild(phHead);
+}
+
+/* ---------- graph ---------- */
+let gMode = 'val';
+function select(tk) {
+  if (!tk) return;
+  if (sel && sel.row) sel.row.classList.remove('sel');
+  sel = tk; tk.row.classList.add('sel');
+  $('gTitle').textContent = tk.name;
+  $('gDesc').textContent = tk.segs.filter(s => !s.rest).map(s => `${fmt(s.a)}–${fmt(s.b)}: ${s.what}`).join(' · ');
+  drawGraph();
+}
+function drawGraph() {
+  if (!sel) return;
+  const cv = $('graph'), [g, w, h] = sizeCanvas(cv), v = SAMPLES[sel.id], col = css(COLOR[sel.group]);
+  const padL = 64, padR = 14, padT = 14, padB = 30, W = w - padL - padR, H = h - padT - padB;
+  let data = v;
+  if (gMode === 'spd') { data = new Float64Array(NF + 1); for (let f = 0; f <= NF; f++) { const a = v[Math.max(0, f - 1)], b = v[Math.min(NF, f + 1)]; data[f] = Math.abs(b - a) / ((Math.min(NF, f + 1) - Math.max(0, f - 1)) / FPS); } }
+  let lo = Infinity, hi = -Infinity; for (const x of data) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  if (gMode === 'spd') lo = 0;
+  if (hi - lo < 1e-6) { hi = lo + 1; lo -= 1; }
+  const m = (hi - lo) * .08; lo -= gMode === 'spd' ? 0 : m; hi += m;
+  const X = t => padL + t / DUR * W, Y = val => padT + (1 - (val - lo) / (hi - lo)) * H;
+  // segments
+  for (const s of sel.segs) { if (s.rest) continue; g.fillStyle = col + (s.drift ? '10' : '1e'); g.fillRect(X(s.a), padT, X(s.b) - X(s.a), H); }
+  // grid
+  g.font = '11px ui-monospace,Menlo,monospace'; g.textBaseline = 'middle';
+  const step = niceStep((hi - lo) / 5);
+  for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) {
+    g.strokeStyle = css('--line'); g.beginPath(); g.moveTo(padL, Y(y) + .5); g.lineTo(padL + W, Y(y) + .5); g.stroke();
+    g.fillStyle = css('--dim'); g.textAlign = 'right'; g.fillText(fmtNum(y) + (gMode === 'spd' ? '' : ' ' + sel.unit), padL - 8, Y(y));
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let f = 0; f <= NF; f += 30) {
+    g.strokeStyle = css('--line'); g.globalAlpha = .6; g.beginPath(); g.moveTo(X(f / FPS) + .5, padT); g.lineTo(X(f / FPS) + .5, padT + H); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = css('--dim'); g.fillText((f / FPS).toFixed(1) + 's', Math.min(Math.max(X(f / FPS), padL + 12), padL + W - 12), padT + H + 8);
+  }
+  if (gMode === 'spd') { g.save(); g.fillStyle = css('--faint'); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(sel.unit + ' per second', padL + 6, padT + 2); g.restore(); }
+  // curve
+  g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+  for (let f = 0; f <= NF; f++) { const x = X(f / FPS), y = Y(data[f]); f ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+  // keyframes
+  for (const s of sel.segs) if (!s.rest && !s.drift) for (const t of [s.a, s.b]) {
+    const f = Math.max(0, Math.min(NF, Math.round(t * FPS))), x = X(t), y = Y(data[f]);
+    g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillStyle = col; g.strokeStyle = '#0f1115'; g.lineWidth = 1.5; g.fillRect(-5, -5, 10, 10); g.strokeRect(-5, -5, 10, 10); g.restore();
+  }
+  // playhead
+  const x = X(cur / FPS); g.strokeStyle = css('--play'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + H); g.stroke();
+  const yv = Y(data[cur]); g.fillStyle = css('--play'); g.beginPath(); g.arc(x, yv, 4, 0, Math.PI * 2); g.fill();
+  const lab = `${fmtNum(data[cur])}${gMode === 'spd' ? ' ' + sel.unit + '/s' : ' ' + sel.unit}`;
+  g.font = '600 12px ui-monospace,Menlo,monospace'; g.textAlign = x > padL + W - 120 ? 'right' : 'left'; g.textBaseline = 'bottom';
+  g.fillStyle = '#fff'; g.fillText(lab, x + (g.textAlign === 'right' ? -8 : 8), Math.max(padT + 14, yv - 6));
+  cv._map = { padL, W };
+}
+const niceStep = r => { const p = Math.pow(10, Math.floor(Math.log10(r))), n = r / p; return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p; };
+const fmtNum = n => Math.abs(n) >= 100 ? Math.round(n).toString() : Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2);
+
+/* ---------- event list ---------- */
+function events() {
+  const ev = [];
+  for (const tk of TRACKS) {
+    if (tk.marker != null) { ev.push({ t: tk.marker, tk, what: tk.end ? 'Hard cut to the next clip' : 'Hard cut from the previous clip', curve: '' }); continue; }
+    for (const s of tk.segs) if (!s.rest) ev.push({ t: s.a, end: s.b, tk, what: s.what, curve: s.curve });
+  }
+  ev.sort((a, b) => a.t - b.t || (a.end || 0) - (b.end || 0));
+  $('evBody').innerHTML = '';
+  for (const e of ev) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="mono">${fmt(e.t)}${e.end != null ? ' → ' + fmt(e.end) : ''}</td><td class="mono">${Math.round(e.t * FPS)}${e.end != null ? '–' + Math.round(e.end * FPS) : ''}</td>
+      <td><span class="dot" style="display:inline-block;margin-right:6px;background:var(${COLOR[e.tk.group]})"></span>${e.tk.name}</td><td>${e.what}</td>
+      <td>${e.curve ? '<code>' + (e.curve === 'linear' ? 'linear' : 'cubic-bezier(' + e.curve + ')') + '</code>' : ''}</td>`;
+    tr.addEventListener('click', () => { seek(Math.round(e.t * FPS)); if (e.tk.id) select(e.tk); });
+    $('evBody').appendChild(tr);
+  }
+}
+
+/* ---------- playback ---------- */
+let cur = 0, playing = false, loop = true, speed = 1, t0 = 0, f0 = 0;
+const fmt = t => t.toFixed(2) + ' s';
+const tcStr = f => `${String(Math.floor(f / FPS)).padStart(2, '0')}:${String(f % FPS).padStart(2, '0')}`;
+function seek(f) {
+  cur = Math.max(0, Math.min(NF, Math.round(f)));
+  TitleCard.seek(cur / FPS);
+  $('stageTc').textContent = `${tcStr(cur)}  ·  f ${cur}`;
+  $('bigTc').innerHTML = `${(cur / FPS).toFixed(2)} s<small>f ${cur} / ${NF}</small>`;
+  const left = `calc(${pct(cur / FPS)})`;
+  const lane = tracksEl.querySelector('.lane'); const off = lane ? lane.getBoundingClientRect().left - tracksEl.getBoundingClientRect().left : 0;
+  const lw = lane ? lane.getBoundingClientRect().width : 0;
+  ph.style.left = (off + cur / NF * lw) + 'px';
+  phHead.style.left = (cur / NF * 100) + '%'; phHead.textContent = tcStr(cur);
+  const now = $('now'); now.innerHTML = '';
+  const t = cur / FPS, act = [];
+  for (const tk of TRACKS) for (const s of tk.segs || []) if (!s.rest && t >= s.a && t <= s.b && !(s.drift && s.a === 0 && s.b === DUR)) act.push([tk, s]);
+  if (!act.length) now.innerHTML = '<div>Only the slow drifts: pads, flower, sun</div>';
+  for (const [tk, s] of act) { const d = document.createElement('div'); d.innerHTML = `<span class="dot" style="background:var(${COLOR[tk.group]})"></span><b>${tk.name}</b> ${Math.round((t - s.a) / (s.b - s.a) * 100)}%`; now.appendChild(d); }
+  drawGraph();
+}
+function tick(ts) {
+  if (!playing) return;
+  let f = f0 + (ts - t0) / 1000 * FPS * speed;
+  if (f > NF) { if (loop) { t0 = ts; f0 = 0; f = 0; } else { f = NF; setPlaying(false); } }
+  seek(Math.floor(f)); if (playing) requestAnimationFrame(tick);
+}
+function setPlaying(p) {
+  playing = p; $('playBtn').textContent = p ? 'Pause' : 'Play';
+  if (p) { if (cur >= NF) cur = 0; t0 = performance.now(); f0 = cur; requestAnimationFrame(tick); }
+}
+$('playBtn').onclick = () => setPlaying(!playing);
+$('startBtn').onclick = () => { setPlaying(false); seek(0); };
+$('endBtn').onclick = () => { setPlaying(false); seek(NF); };
+$('prevBtn').onclick = () => { setPlaying(false); seek(cur - 1); };
+$('nextBtn').onclick = () => { setPlaying(false); seek(cur + 1); };
+$('loopBtn').onclick = e => { loop = !loop; e.target.classList.toggle('on', loop); };
+$('slowBtn').onclick = e => { speed = speed === 1 ? .25 : 1; e.target.classList.toggle('on', speed !== 1); if (playing) { t0 = performance.now(); f0 = cur; } };
+$('gVal').onclick = () => { gMode = 'val'; $('gVal').classList.add('on'); $('gSpd').classList.remove('on'); drawGraph(); };
+$('gSpd').onclick = () => { gMode = 'spd'; $('gSpd').classList.add('on'); $('gVal').classList.remove('on'); drawGraph(); };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); setPlaying(false); seek(cur + (e.shiftKey ? 10 : 1)); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlaying(false); seek(cur - (e.shiftKey ? 10 : 1)); }
+  else if (e.key === 'Home') { setPlaying(false); seek(0); } else if (e.key === 'End') { setPlaying(false); seek(NF); }
+});
+function scrubber(el, toF) {
+  let down = false;
+  const go = e => { setPlaying(false); seek(toF(e)); };
+  el.addEventListener('pointerdown', e => { down = true; el.setPointerCapture(e.pointerId); go(e); });
+  el.addEventListener('pointermove', e => { if (down) go(e); });
+  el.addEventListener('pointerup', () => { down = false; });
+}
+scrubber($('ruler'), e => { const r = $('ruler').getBoundingClientRect(); return (e.clientX - r.left) / r.width * NF; });
+scrubber($('graph'), e => { const r = $('graph').getBoundingClientRect(), m = $('graph')._map || { padL: 64, W: r.width - 78 }; return (e.clientX - r.left - m.padL) / m.W * NF; });
+
+let tId = 0;
+$('titleIn').addEventListener('input', () => { clearTimeout(tId); tId = setTimeout(() => { TitleCard.setTitle($('titleIn').value.trim() || ' '); sample(); build(); drawRuler(); seek(cur); }, 250); });
+addEventListener('resize', () => { drawRuler(); drawSparks(); seek(cur); });
+
+/* ---------- start ---------- */
+document.fonts.load('500 130px "Degular Display"').then(() => {
+  TitleCard.init(svg); TitleCard.setTitle($('titleIn').value);
+  sample(); build(); drawRuler(); seek(0);
+  window.__timeline = { seek, get frame() { return cur; } };
+});
+})();
+</script>
+</body>
+</html>

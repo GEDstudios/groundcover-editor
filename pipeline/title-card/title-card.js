@@ -1,16 +1,15 @@
 // =====================================================================================================
-// groundcover title card: the landscape title card, animated like the landscape outro (V3.aep "Main"),
-// with the title set in Degular Display Medium and brought in line by line.
+// groundcover title card: the landscape title card, 5.00 s, cut in and cut out. The landscape moves exactly as the
+// landscape outro's (V3.aep "Main", the editor's SCENE_DATA); the title comes in line by line by velocity pop.
 // The pose is a pure function of time, so any frame renders exactly and frames can render out of order.
 //
 //   TitleCard.init(svgRoot)            the <svg id="card"> built from title-card-art.svg
-//   TitleCard.setTitle(text)           "Line one\nLine two", or one string to break into balanced lines
-//   TitleCard.seek(t)                  pose the card at t seconds (card clock)
-//   TitleCard.lakeBottom(t)            design px: the next clip shows fully below this line (see EXIT)
-//   TitleCard.T                        the timeline constants; TitleCard.total. The card is silent: no pops
+//   TitleCard.setTitle(text)           "Line one\nLine two", or one string to break into balanced lines (1 to 3)
+//   TitleCard.seek(t)                  pose the card at t seconds (card clock, 0 to 5)
+//   TitleCard.T                        the timeline constants; TitleCard.total (5 s). The card is silent: no pops
 //
-// Design units: 1920 × 1080. Every distance and time below is measured from the landscape's own keyframes
-// in the editor's SCENE_DATA, except the text, which follows the skill's text rules.
+// Design units: 1920 x 1080. Every landscape distance and time is measured from the outro's own keyframes; they run on the
+// landscape's clock, which is the card's clock minus T.LAND.
 // =====================================================================================================
 const TitleCard = (() => {
   /* ---------- curves ---------- */
@@ -28,22 +27,24 @@ const TitleCard = (() => {
     return v0 + (v1 - v0) * c((t - t0) / (t1 - t0));
   };
 
-  /* ---------- the timeline (card seconds) ---------- */
+  /* ---------- the timeline ---------- */
   const T = {
-    // the landscape's own times, 0.78 s earlier: the card starts as the back hill's crest enters at the frame's bottom edge,
-    // so it is already moving on the first frame
-    RISE: -0.18,         // water and hills start rising (the landscape's Ocean and Mountains), just before the card starts
-    LANDED: 1.42,        // their big move has landed; a 1.2 s settle follows to 2.62
-    SETTLED: 2.62,
+    TOTAL: 5.0,          // card seconds; hard cut in at 0, hard cut out at 5.00 (300 frames at 60 fps)
+    LAND: 11 / 60,       // the landscape's clock runs this far behind the card's: the card opens as everything starts to rise from below the frame
+    // landscape clock (the outro's times, 0.78 s earlier)
+    RISE: -0.18,         // water and hills start rising (the outro's Ocean and Mountains at 0.6 s): card 0.00
+    LANDED: 1.42,        // their big move has landed (card 1.60); a 1.2 s settle follows
+    SETTLED: 2.62,       // card 2.80
     SUN: 0.02,           // the sun glow starts rising (Ellipse 8571), lands 3.42 and keeps drifting up
-    BLOOM: 1.22,         // the flower opens
-    TEXT: 1.42,          // first title line, on the frame the landscape lands
-    STAGGER: 6 / 60,     // 6 frames between lines
-    TEXT_DUR: 50 / 60,   // each line rises 1.5 × its font size for 0.83 s on cubic-bezier(0, 0, 0, 1)
-    EXIT: 242 / 60,      // 4.03 s, on a whole frame; the art is the pose on this frame.          // everything but the sky scrolls up; the next clip rises in under the lake's edge
-    EXIT_DUR: 1.70,
+    BLOOM: 1.22,         // the flower opens (card 1.40); fully open at 4.02
+    ART: 242 / 60,       // the art is the pose at landscape 4.03 s: card frame 253 (4.22 s). The pads, flower and sun drift relative to it
+    // card clock: the title
+    TEXT: 30 / 60,       // first line starts rising at 0.50 s
+    STAGGER: 5 / 60,     // 5 frames between lines, top line first
+    TEXT_DUR: 90 / 60,   // each whole line rises for 1.5 s on cubic-bezier(0, 0, 0, 1), at full opacity
+    TEXT_RISE: 0.8 * 129.5,   // 104 px, 0.8 x its font size
   };
-  const FS = 129.5, LEAD = 117, CAP = 0.62 * FS, CENTER_X = 961.5, CENTER_Y = 450.45, MAX_W = 1600, RISE_TEXT = 1.5 * FS;   // the reference's measured layout
+  const FS = 129.5, LEAD = 117, CAP = 0.62 * FS, CENTER_X = 961.5, CENTER_Y = 450.45, MAX_W = 1600;   // the reference's measured layout
 
   // water (and everything on it: its reflection, the lily pads, the flower): Ocean py, 1992.6 → 828.9 → 783.7, as offsets
   const waterIn = track([[T.RISE, 1208.9, bz(0.001, 0, 0, 0.899)], [T.LANDED, 45.2, bz(0.309, 0.601, 0.642, 1)], [T.SETTLED, 0]]);
@@ -53,9 +54,9 @@ const TitleCard = (() => {
     hillMid: track([[T.RISE, 572.0, bz(0.001, 0, 0, 0.872)], [T.LANDED, 21.9, bz(0.309, 0.748, 0.642, 1)], [T.SETTLED, 0]]),
     hillFront: track([[T.RISE, 832.0, bz(0.001, 0, 0, 0.873)], [T.LANDED, 25.7, bz(0.309, 0.927, 0.642, 1)], [T.SETTLED, 0]]),
   };
-  // sun: 1761.5 → 897.5 by 3.42 s, then keeps rising slowly (897.5 → 710.5 by 12.18 s); the art is its pose at EXIT
+  // sun: 1761.5 → 897.5 by 3.42 s, then keeps rising slowly (897.5 → 710.5 by 12.18 s); the art is its pose at ART
   const sunRaw = track([[T.SUN, 1761.5, bz(0.001, 0, 0, 0.681)], [3.42, 897.5, bz(0.168, 0.639, 0.829, 0.4)], [12.18, 710.5]]);
-  // lily pads: slide in for 3.2 s on the Enter curve, then drift sideways; the art is their pose at EXIT
+  // lily pads: slide in for 3.2 s on the Enter curve, then drift sideways; the art is their pose at ART
   const PADS = {
     padB: { from: -598, at: 0.02, drift: 19.77 },   // Lilly 2: the big pad in front, from the left
     padA: { from: -598, at: 0.58, drift: 14.12 },   // Lilly 3: the pad by the flower, from the left
@@ -74,12 +75,6 @@ const TitleCard = (() => {
     petalFM: { base: [376.7, 1021.3], grow: 1.6, rot: 0, turn: 0 },
   };
   const S0 = 1 / 8.5;   // the petals' nulls grow from 1 to 8.5
-  // the exit: the landscape intro's (Logo 430 → −4891, Ellipse 8571 → −4360, Ocean 783.7 → −1376.8, over 1.7 s)
-  const textOut = t => -5321.2 * bz(1, 0, 0.919, 0.572)(prog(t, T.EXIT, T.EXIT_DUR));
-  const sunOut = t => -5071.2 * bz(1, 0.03, 0.919, 0.551)(prog(t, T.EXIT, T.EXIT_DUR));
-  const waterOut = t => -2160.5 * bz(1, 0, 0.727, 0.409)(prog(t, T.EXIT + 0.05, T.EXIT_DUR));
-  const LAKE_BOTTOM = 888.196 + 823.608, LAKE_BAND = 640;
-
   // the middle and front hills' bottom edges and how their slopes continue (title-card-art.svg's skirts)
   const EDGE = {
     Mid: { y: 917.063, L: [674.1, 917.063], dl: [-101.255, 45.81], R: [1572.29, 917.063], dr: [80.38, 16.735] },
@@ -128,40 +123,39 @@ const TitleCard = (() => {
   const tr = (node, s) => node && node.setAttribute('transform', s);
   const around = (p, r, s) => `translate(${p[0]} ${p[1]}) rotate(${r}) scale(${s}) translate(${-p[0]} ${-p[1]})`;
 
-  function seek(t) {
-    const wy = waterIn(t) + waterOut(t);
+  function seek(tc) {
+    const t = tc - T.LAND;   // the landscape's clock
+    const wy = waterIn(t);
     tr(el.water, `translate(0 ${wy})`); tr(el.reflection, `translate(0 ${wy})`);
-    for (const k in hillIn) { const y = hillIn[k](t) + waterOut(t); tr(el[k], `translate(0 ${y})`); tr(el['skirt' + k.slice(4)], `translate(0 ${y})`); }
+    for (const k in hillIn) { const y = hillIn[k](t); tr(el[k], `translate(0 ${y})`); tr(el['skirt' + k.slice(4)], `translate(0 ${y})`); }
     // the hills' skirts continue their slopes downward, each shown only above its own line on the lake, so no gap opens while they rise
     // (the middle and front stop 1px above their own bottom outline, which Chrome draws as a 1px hairline, so at rest it is the art's, untouched)
     for (const [k, y] of [['Back', 888.196], ['Mid', 917.063 - 1], ['Front', 917.326 - 1]]) el['above' + k + 'Rect'].setAttribute('height', 20000 + y + wy);
     // where the middle and front skirts meet the lake, the hill's bottom outline is drawn again (at rest: exactly the art's)
     for (const k of ['Mid', 'Front']) {
-      const E = EDGE[k], d = Math.max(0, wy - (hillIn['hill' + k](t) + waterOut(t))), y = E.y - 0.6 + wy;   // inside the 1px the skirt leaves
+      const E = EDGE[k], d = Math.max(0, wy - hillIn['hill' + k](t)), y = E.y - 0.6 + wy;   // inside the 1px the skirt leaves
       el['edge' + k].setAttribute('d', `M${E.L[0] + E.dl[0] / E.dl[1] * d} ${y}H${E.R[0] + E.dr[0] / E.dr[1] * d}`);
       el['edge' + k].style.display = el['skirt' + k].style.display = d > 0.01 ? '' : 'none';   // only while the hill stands above its resting place
     }
-    tr(el.sun, `translate(0 ${sunRaw(t) - sunRaw(T.EXIT) + sunOut(t)})`);
-    for (const k in PADS) { const p = PADS[k], x = p.from * (1 - ENTER(prog(t, p.at, 3.2))) + p.drift * (t - T.EXIT); tr(el[k], `translate(${x} ${wy})`); }
+    tr(el.sun, `translate(0 ${sunRaw(t) - sunRaw(T.ART)})`);
+    for (const k in PADS) { const p = PADS[k], x = p.from * (1 - ENTER(prog(t, p.at, 3.2))) + p.drift * (t - T.ART); tr(el[k], `translate(${x} ${wy})`); }
     // the flower
     const b = t - T.BLOOM, on = b >= 0;
     el.flowerRide.style.display = on ? '' : 'none';
-    tr(el.flowerRide, `translate(${FLOWER_DRIFT * (t - T.EXIT)} ${wy})`);
+    tr(el.flowerRide, `translate(${FLOWER_DRIFT * (t - T.ART)} ${wy})`);
     for (const k in PETALS) {
       const P = PETALS[k], g = ENTER(prog(b, 0, P.grow)), s = S0 + (1 - S0) * g;
       const base = [O[0] + (P.base[0] - O[0]) * g, O[1] + (P.base[1] - O[1]) * g], r = P.turn ? P.rot * (1 - UNFURL(prog(b, 0, P.turn))) : 0;
       tr(el[k], `translate(${base[0] - P.base[0]} ${base[1] - P.base[1]}) ${around(P.base, r, s)}`);
     }
     const rg = ENTER(prog(b, 0.2, 2.0)); tr(el.flowerReflection, around(O, 0, S0 + (1 - S0) * rg));
-    // the title: line by line, each a whole line rising 1.5 × its font size, at full opacity
+    // the title: velocity pop, each whole line rising into place at full opacity, top line first
     [...el.title.children].forEach((n, i) => {
-      const a = T.TEXT + i * T.STAGGER, p = prog(t, a, T.TEXT_DUR);
-      n.style.display = t >= a ? '' : 'none';
-      tr(n, `translate(0 ${RISE_TEXT * (1 - ENTER(p)) + textOut(t)})`);
+      const a = T.TEXT + i * T.STAGGER;
+      n.style.display = tc >= a ? '' : 'none';
+      tr(n, `translate(0 ${T.TEXT_RISE * (1 - ENTER(prog(tc, a, T.TEXT_DUR)))})`);
     });
   }
-  const lakeBottom = t => LAKE_BOTTOM + waterIn(t) + waterOut(t);
-  const total = () => { for (let t = T.EXIT; t < T.EXIT + 3; t += 1 / 240) if (lakeBottom(t) - LAKE_BAND <= 0) return Math.ceil(t * 60) / 60; return T.EXIT + 3; };
-  return { init, setTitle, seek, lakeBottom, LAKE_BAND, T, get total() { return total(); }, get lines() { return lines; } };
+  return { init, setTitle, seek, T, total: T.TOTAL, get lines() { return lines; } };
 })();
 if (typeof module !== 'undefined') module.exports = TitleCard;
