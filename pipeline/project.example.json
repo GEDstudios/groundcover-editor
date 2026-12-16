@@ -117,7 +117,11 @@
   "travel": "balanced",
   "press": "fun",
   "fill": "#EAB20B",
-  "stroke": "#FDF4D8"
+  "stroke": "#FDF4D8",
+  "mode": "smooth",
+  "sigma": 0.12,
+  "sigma_react": 0.04,
+  "ramp": 0.3
  },
  "template": {
   "intro": {
@@ -148,5 +152,9 @@
   3456,
   2234
  ],
- "cursor_clock_offset": 0.022
+ "cursor_clock_offset": 0.022,
+ "drift": {
+  "rate": 0.006,
+  "max": 0.04
+ }
 }

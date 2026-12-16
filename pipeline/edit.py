@@ -15,7 +15,7 @@ import numpy as np, soundfile as sf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plan import PJ, PROJECT_DIR
 P = lambda p: os.path.join(PROJECT_DIR, p)
-ED = PJ['edit']; EDL = [tuple(x) for x in ED['screen']]; VO = [tuple(x) for x in ED['voice']]
+ED = PJ['edit']; EDL = [tuple(x) for x in ED['screen']]; VO = [tuple(x) for x in ED.get('voice', [['vo', 0.0, None]])]
 
 def t2e(t):
     e = 0.0
