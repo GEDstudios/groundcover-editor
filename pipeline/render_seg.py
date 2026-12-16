@@ -35,12 +35,12 @@ def bounds():
     return json.load(open(m))
 
 class Sources:
-    """sequential readers for the screen (120 fps CFR grid) and camera, starting near abs time ta0"""
+    """sequential readers for the screen (DFPS CFR grid, 120 for Cap) and camera, starting near abs time ta0"""
     def __init__(self, ta0):
-        self.d0 = max(0, int(round((ta0 - DOFF) * 120)) - 2); self.c0 = max(0, int(ta0 * 30) - 1)
-        self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / 120:.6f}', '-i', src('display'), '-vf', f'crop={DW}:{DH}:{CX0}:{CY0}',
+        self.d0 = max(0, int(round((ta0 - DOFF) * DFPS)) - 2); self.c0 = max(0, int(ta0 * 30) - 1)
+        self.disp = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.d0 / DFPS:.6f}', '-i', src('display'), '-vf', f'crop={DW}:{DH}:{CX0}:{CY0}',
                                       '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE, bufsize=10**8)
-        self.cam = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
+        self.cam = None if NO_CAM else subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{self.c0 / 30:.6f}', '-i', src('camera'), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
                                     stdout=subprocess.PIPE, bufsize=10**8)
         self.db = np.empty(DW * DH * 3, np.uint8); self.cb = np.empty(CAM_W * CAM_H * 3, np.uint8); self.di = self.d0 - 1; self.ci = self.c0 - 1
     def _read(self, p, buf):
@@ -62,19 +62,22 @@ class Sources:
             if not self._read(self.cam, self.cb): break
             self.ci += 1
         return self.cb.reshape(CAM_H, CAM_W, 3)
-    def close(self): self.disp.kill(); self.cam.kill()
+    def close(self):
+        self.disp.kill()
+        if self.cam: self.cam.kill()
 
 def comp_frame(src_, n):
     """edited-clip frame n -> 4K BGR frame"""
     te = n / FPS; ta = e2a(te); out = np.empty((OUT_H, OUT_W, 3), np.uint8); e = cam_at(ta)
     if e > 0:
-        z, cu, cv_ = zoom_at(ta); s_ = src_.disp_frame(int(round((ta - DOFF) * 120)))
+        z, cu, cv_ = zoom_at(ta); s_ = src_.disp_frame(int(round((ta - DOFF) * DFPS)))
         M = np.array([[DW / (OUT_W * z), 0, (cu - 0.5 / z) * DW], [0, DH / (OUT_H * z), (cv_ - 0.5 / z) * DH]], np.float32)
         cv2.warpAffine(s_, M, (OUT_W, OUT_H), dst=out, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
         x, y, tx, ty, rot, press = ST()[min(n, len(ST()) - 1)]; ox, oy = uv_to_out(x / 1280, y / 720, ta)
         CUR.draw(out, ox + (tx - x) * 3, oy + (ty - y) * 3, rot, press, 3)     # cursor keeps its size through zooms
     else:
-        src_.disp_frame(int(round((ta - DOFF) * 120)))
+        src_.disp_frame(int(round((ta - DOFF) * DFPS)))
+    if NO_CAM: return out
     cf = src_.cam_frame(int(ta * 30))
     # camera rect: full frame -> bubble; size geometric, centre linear
     rw = OUT_W * (BUB / OUT_W) ** e; rh = OUT_H * (BUB / OUT_H) ** e
@@ -102,7 +105,7 @@ def comp_frame(src_, n):
 
 def encoder(path, extra_in=None):
     return subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-'] + (extra_in or []) +
-                            ['-vf', 'scale=out_color_matrix=bt709:out_range=tv'] + X264 + ['-an', path], stdin=subprocess.PIPE)
+                            ['-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int'] + X264 + ['-an', path], stdin=subprocess.PIPE)
 
 def comp_chunks(chunks):
     bd = bounds(); first = chunks[0] * SEG - bd['clip0']; src_ = Sources(e2a(first / FPS))
@@ -119,7 +122,7 @@ def comp_yuv(frames, clip0):
     (a writer thread feeds ffmpeg while the caller reads, so the pipes can't deadlock)"""
     import threading
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-',
-                          '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
+                          '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=10**8)
     def feed():
         s_ = Sources(e2a((frames[0] - clip0) / FPS))
@@ -220,7 +223,7 @@ def headtail():
     n_all = head + NCLIP - tail0
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-',
                             '-i', B('voice_short.wav'), '-map', '0:v', '-map', '1:a', '-frames:v', str(n_all),
-                            '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p',
+                            '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int', '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p',
                             '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000',
                             B('clip_short.mp4')], stdin=subprocess.PIPE)
     for rng in (range(0, head), range(tail0, NCLIP)):

@@ -15,6 +15,10 @@ SEGS = [tuple(s) for s in PJ['segments']]
 VOICE_END = PJ['voice_end']
 ZOOMS = [tuple(z) for z in PJ['zooms']]
 CAM = [tuple(c) for c in PJ['camera']['moves']]
+NO_CAM = bool(PJ['camera'].get('none'))          # screen-only video (no speaker): screen always shown, no camera layer
+DFPS = PJ.get('display_fps', 120)               # frame grid of the screen file (Cap: 120; recorded takes: 60)
+DRIFT = PJ.get('zoom_drift', 0.006)             # linear push-in per second while zoomed in (skill: ~0.6%/s, at most 4%)
+DRIFT_MAX = 0.04
 BUB = PJ['camera']['bubble_px']; BUB_M = PJ['camera']['margin_px']
 CAM_W, CAM_H = PJ['camera'].get('size', [1920, 1080])
 # bubble framing = full-screen framing: a square of the FULL camera height, centred on the speaker (measured, see analyze.py)
@@ -47,15 +51,29 @@ def bez(x1, y1, x2, y2):
 MOVE = bez(.7, 0, .3, 1)
 def ease(x): return float(MOVE(np.array(x)))
 
+def _drift(z, held):
+    """slow linear push-in while zoomed in; slowed on long holds so it never stops, capped at 4%"""
+    if z <= 1.0001 or held <= 0: return 1.0
+    return 1 + DRIFT_MAX * (1 - np.exp(-DRIFT * held / DRIFT_MAX))
+
 def zoom_at(ta):
-    """(z, cu, cv): size interpolated geometrically, centre linearly, on the Move curve; clamped to the frame"""
-    z, cu, cv = 1.0, 0.5, 0.5
+    """(z, cu, cv): size interpolated geometrically, centre linearly, on the Move curve; clamped to the frame.
+    While a zoomed-in view holds, it pushes in slowly (linear, ~0.6%/s, at most 4%); the next move starts from there."""
+    z, cu, cv = 1.0, 0.5, 0.5; held_from = None
     for t0, t1, z1, u1, v1 in ZOOMS:
         if ta <= t0: break
+        if held_from is not None: z = z * _drift(z, t0 - held_from)
         e = ease((min(ta, t1) - t0) / (t1 - t0))
         z = z * (z1 / z) ** e; cu = cu + (u1 - cu) * e; cv = cv + (v1 - cv) * e
-        if ta < t1: break
-        z, cu, cv = z1, u1, v1
+        if ta < t1: held_from = None; break
+        z, cu, cv = z1, u1, v1; held_from = t1
+    if held_from is not None and ta > held_from:
+        h0 = 0.5 / z; z = z * _drift(z, ta - held_from); h = 0.5 / z
+        # a view resting against a frame edge stays against it while it pushes in
+        if abs(cu - h0) < 1e-3: cu = h
+        elif abs(cu - (1 - h0)) < 1e-3: cu = 1 - h
+        if abs(cv - h0) < 1e-3: cv = h
+        elif abs(cv - (1 - h0)) < 1e-3: cv = 1 - h
     h = 0.5 / z
     return z, min(max(cu, h), 1 - h), min(max(cv, h), 1 - h)
 
@@ -68,6 +86,7 @@ def uv_to_out(u, v, ta):
 
 def cam_at(ta):
     """0 = full screen, 1 = bubble"""
+    if NO_CAM: return 1.0
     s = 0.0
     for t0, t1, st in CAM:
         tgt = 1.0 if st == 'bubble' else 0.0
