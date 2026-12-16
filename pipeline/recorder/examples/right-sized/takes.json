@@ -1,0 +1,32 @@
+{
+ "A": {
+  "url": "https://app.groundcover.com/autonomous?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&duration=last-12h&filters=%255B%2522cluster%253Afull-loop-demo%2522%255D&selectedTab=available&columns=cpu_request,memory_request,est_monthly_cost_usd,est_monthly_impact_usd,avg_replicas",
+  "fake_time": "2026-11-05T17:33:17+02:00",
+  "viewport": [
+   1840,
+   1035
+  ],
+  "path": "paths/A.json",
+  "init": "content.js"
+ },
+ "B": {
+  "url": "https://app.groundcover.com/workloads/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&duration=last-12h&workload=cake-api&namespace=party-shop-auto&cluster=full-loop-demo&env=prod&selectedTab=auto-infra",
+  "fake_time": "2026-11-05T17:33:46.850+02:00",
+  "viewport": [
+   1840,
+   1035
+  ],
+  "path": "paths/B.json",
+  "init": "content.js"
+ },
+ "C": {
+  "url": "https://app.groundcover.com/workloads/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&duration=last-2d&workload=cake-api&namespace=party-shop&cluster=full-loop-demo&env=prod&selectedTab=auto-infra",
+  "fake_time": "2026-11-05T17:34:08.150+02:00",
+  "viewport": [
+   1840,
+   1035
+  ],
+  "path": "paths/C.json",
+  "init": "content.js"
+ }
+}

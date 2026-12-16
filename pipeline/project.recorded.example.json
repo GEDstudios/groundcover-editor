@@ -1,0 +1,113 @@
+{
+ "_comment": "A re-recorded video (no Cap project): the screen comes from recorder takes, assembled by assemble_takes.py. Clip clock = old video time - 4.9 s, with one 2.14 s line cut from the voice at 18.0 (src/mic.wav is already cut).",
+ "sources": {
+  "display": "src/display.mp4",
+  "camera": "src/display.mp4",
+  "mic": "src/mic.wav",
+  "cursor": "src/cursor.json"
+ },
+ "takes": [
+  {
+   "dir": "takes/A",
+   "from": 0.0,
+   "to": 28.41,
+   "first_frame_at": 0.5
+  },
+  {
+   "dir": "takes/B",
+   "from": 28.41,
+   "to": 49.51,
+   "first_frame_at": 28.41
+  },
+  {
+   "dir": "takes/C",
+   "from": 49.51,
+   "to": 73.56,
+   "first_frame_at": 49.56
+  }
+ ],
+ "display_fps": 60,
+ "segments": [
+  [
+   0.0,
+   73.56
+  ]
+ ],
+ "voice_end": 70.96,
+ "zooms": [
+  [
+   43.36,
+   44.36,
+   2.25,
+   0.331,
+   0.535
+  ],
+  [
+   45.76,
+   46.76,
+   1.0,
+   0.5,
+   0.5
+  ],
+  [
+   53.66,
+   54.66,
+   2.25,
+   0.331,
+   0.535
+  ],
+  [
+   60.46,
+   61.46,
+   1.0,
+   0.5,
+   0.5
+  ]
+ ],
+ "camera": {
+  "none": true,
+  "moves": [],
+  "bubble_px": 406,
+  "margin_px": 80,
+  "subject_x": 960,
+  "size": [
+   1920,
+   1080
+  ]
+ },
+ "cursor": {
+  "travel": "balanced",
+  "press": "fun",
+  "fill": "#EAB20B",
+  "stroke": "#FDF4D8"
+ },
+ "template": {
+  "intro": {
+   "kind": "feature",
+   "subject": "Auto Infra",
+   "title": "Right-Sized\nby Default",
+   "scheme": "yellow"
+  },
+  "tags": [],
+  "music": {
+   "song": "song:cinnamon-rolls",
+   "vol": 2.0
+  },
+  "outro": "scene"
+ },
+ "output_name": "Youtube - Right-Sized by Default.mp4",
+ "display_offset": 0.0,
+ "display_size": [
+  3840,
+  2160
+ ],
+ "screen_crop": [
+  0,
+  0,
+  3840,
+  2160
+ ],
+ "banner_fill": null,
+ "clicks_drop_ms": [],
+ "cursor_clock_offset": 0.0
+}

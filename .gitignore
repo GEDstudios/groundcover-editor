@@ -1,0 +1,5 @@
+__pycache__/
+pipeline/recorder/jobs/
+pipeline/recorder/out/
+pipeline/recorder/status/
+pipeline/recorder/paths/
