@@ -84,19 +84,21 @@ it are in the groundcover-motion skill, under Landscape title card and Replacing
 | File | What it is |
 |---|---|
 | `title-card-art.svg` | The designer's card with its title removed, its parts grouped, and hidden hill extensions for the rise |
-| `title-card-reference.svg` | The designer's original, with an example title: the card must match it on frame 242 |
-| `title-card.js` | The timeline, as a pure function of time (`TitleCard.seek(t)`), from the landscape outro's own keyframes |
-| `render_title_card.py` | Renders PNG frames with alpha plus `card.json`, using the Degular font from `../../index.html` |
+| `title-card-reference.svg` | The designer's original, with an example title: the card must match it on frame 253 (4.22 s) |
+| `title-card.js` | The timeline, as a pure function of time (`TitleCard.seek(t)`): the landscape outro's own keyframes, and the title by velocity pop |
+| `render_title_card.py` | Renders 300 opaque PNG frames plus `card.json`, using the Degular font from `../../index.html` |
+| `build_timeline.py` | Builds `timeline.html` from `timeline-template.html`: the card playing live over a timeline of every move, with a value and speed graph |
 
 ```
 python3 title-card/render_title_card.py --title "Cursor Cloud Agents\nconnector with groundcover" --out build/title_card
-    --scale 2 (4K, default) or 1; --after when the card follows footage; --still T for one frame; --font FILE for a full
-    Degular Display Medium (the editor's copy has only A-Z a-z 0-9 space . ,; the script refuses other characters)
+    --scale 2 (4K, default) or 1; --still T for one frame; --font FILE for a full Degular Display Medium
+    (the editor's copy has only A-Z a-z 0-9 space . ,; the script refuses other characters)
+python3 title-card/build_timeline.py          # writes title-card/timeline.html; open it in a browser
 ```
 
-The card is 5.53 s and silent. Its alpha reveals the next clip under the lake's edge (and, with `--after`, keeps the
-previous clip showing until the sky has risen over it), so overlay the frames on the footage. About 0.4 s a frame at
-1080p, more at 4K: render once, then check stills.
+The card is 5.00 s (300 frames at 60 fps), opaque and silent, with a hard cut on both sides: put the frames in place of
+the old card's span and join with a plain concat, no overlay. About 0.4 s a frame at 1080p, more at 4K: render once, then
+check stills.
 
 ## Corrections
 
