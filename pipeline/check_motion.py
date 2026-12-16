@@ -1,5 +1,5 @@
 """Checks two camera/cursor rules on the planned edit, before rendering (needs build/cursor_states.json):
-  1. The cursor stays fully inside the frame. Plan the camera so it never leaves: zoom out while the cursor travels
+  1. The cursor stays fully inside the frame (after its entrance from off-frame, the first 0.67 s). Plan the camera so it never leaves: zoom out while the cursor travels
      somewhere the view doesn't cover, and back in once it has arrived. Where leaving can't be avoided, list the span
      in project.json 'cursor_out_ok' ([[t0, t1], ...], edited-clip seconds); there it may be fully out, but never
      half cut for longer than MAX_CUT seconds (crossing an edge) and never cut during a press.
@@ -33,7 +33,7 @@ for n, (x, y, tx, ty, rot, press) in enumerate(ST):
     (q1, q2), _ = CUR.project(ox + (tx - x) * 3, oy + (ty - y) * 3, rot, press, 3)
     p = np.vstack([q1, q2]); inside = (p[:, 0] >= 0) & (p[:, 0] < OUT_W) & (p[:, 1] >= 0) & (p[:, 1] < OUT_H)
     state.append('in' if inside.all() else 'out' if not inside.any() else 'cut')
-OK_OUT = [tuple(x) for x in PJ.get('cursor_out_ok', [])]
+OK_OUT = [tuple(x) for x in PJ.get('cursor_out_ok', [])] + [(0.0, 0.67)]     # + the entrance from off-frame (skill: Cursor)
 def allowed(t): return any(a <= t <= b for a, b in OK_OUT)
 runs, i = [], 0
 while i < len(state):
@@ -50,7 +50,7 @@ for i0, i1 in runs:
     ok_span = allowed(a) and allowed(b)
     bad = (not ok_span) or longest / FPS > MAX_CUT or bool(pressed)
     if bad: fail = True
-    why = 'DURING A PRESS' if pressed else ('half cut too long' if longest / FPS > MAX_CUT else ('allowed by cursor_out_ok' if ok_span else 'leaves the frame'))
+    why = 'DURING A PRESS' if pressed else ('half cut too long' if longest / FPS > MAX_CUT else ('allowed (the entrance, or cursor_out_ok)' if ok_span else 'leaves the frame'))
     print(f"{'FAIL' if bad else 'ok  '} cursor not fully in frame {a:6.2f}-{b:6.2f} s (edited clip): {why}")
 if not runs: print('ok   cursor fully in frame throughout')
 
