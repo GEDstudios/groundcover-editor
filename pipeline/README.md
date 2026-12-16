@@ -35,6 +35,28 @@ Set `GC_PROJECT=/path/to/project` (or run from inside it). The scripts sit next 
 
 Steps 9 and 10 can run at the same time on different machines: the compositor chunks don't depend on the template.
 
+**Product Page version** (the clip alone, no intro, music or outro): `python3 pp.py` after step 10. It uses the
+template's cleaned voice without music (`template.py cleanvoice`, run automatically when `build/clean_voice.wav` is
+missing or older than `voice.wav`), so voice cuts reach it too.
+
+**Copied a project?** Delete its `build/tpl_map.json` or rerun step 6, which now removes it: a stale map wins over the
+new bounds and misplaces the outro tail.
+
+## Re-recorded videos (no Cap project)
+
+An old video whose screen is re-recorded in the groundcover app (see `recorder/README.md`) replaces steps 1–2 and 5:
+
+| # | Command | What it does |
+|---|---|---|
+| a | `recorder/` on the user's Mac | Probes the pages, records one take per page sequence from `paths.py` beat lists, 4K60 frame-stepped |
+| b | `src/mic.wav` | The old voice on the clip clock, with any cut lines removed (cut in pauses, 10 ms fades) |
+| c | `project.json` `takes` | Which stretch of the clip each take covers (`project.recorded.example.json`) |
+| d | `python3 assemble_takes.py && node rig_sample.js` | `src/display.mp4`, `src/cursor.json`, cursor steps with the entrance; fails if presses drift |
+| e | `python3 check_motion.py` | The cursor stays in frame and no zoom moves against it |
+
+Then steps 4 and 6–11 as usual, with `"camera": {"none": true}` and `"display_fps": 60`. A line cut from the voice
+moves every later beat: rebuild the affected takes' paths on the new clock rather than cutting the picture.
+
 ## Title card
 
 `title-card/` replaces a badly designed title card with the landscape title card (the recipe and the rules for when to use
@@ -70,10 +92,13 @@ If cuts change, rerun steps 4–6 and everything after, because the timeline mov
 - **Render steps (8, 10, 11)** run anywhere with Python 3, numpy, OpenCV and ffmpeg. On the user's Mac they run in the
   Claude desktop app's Linux shell (4 cores, ~8 s per chunk at x264 `slow` CRF 17). That shell stops background jobs
   when a call ends, so render in batches that finish within one call (~18 chunks).
-- **Moving files to the Mac**: transfers by path are capped at 25 MB per file. Split media into keyframe-aligned,
+- **Moving files to the Mac**: transfers by path are capped at 25 MB per file, and a piece that starts with a
+  recognised media header (an MP4's `ftyp`) is altered in transit. Either split media into keyframe-aligned,
   stream-copied pieces (`ffmpeg -c copy -f segment -segment_time N`), each a complete MP4, and rejoin with the concat
-  demuxer; check the rejoin with `ffmpeg -f md5`. Never split an MP4 with `split`: the transfer stamps recognised media
-  headers and a raw fragment breaks.
+  demuxer; or prefix one byte so no piece starts with a header, split into 15 MB pieces and strip the byte when
+  rejoining:
+  `(printf X; cat out.mp4) | split -b 15m -d - part_` here, `cat part_* | tail -c +2 > out.mp4` on the Mac.
+  Either way, compare `md5sum` on both sides before calling the file delivered.
 
 ## Output
 
