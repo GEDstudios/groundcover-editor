@@ -3,6 +3,7 @@ It only renders what the template owns: the intro (+ name tags) and the outro.
 
   python3 template.py layout            -> build/tpl_layout.json (timeline facts: clip start, tag ends, outro start)
   python3 template.py mix               -> build/mix.wav   full-length audio mix (voice levelled, music ducked) from a light proxy
+  python3 template.py cleanvoice        -> build/clean_voice.wav  the same cleaned voice without music, clip clock (Product Page)
   python3 template.py export            -> build/tpl.mp4 + build/tpl_map.json  export with a SHORT clip (clip head + clip tail only)
   python3 template.py frames 2 9.5 64   -> build/qa/tpl_*.png  1920x1080 frames of the FULL layout, for checking
 
@@ -85,10 +86,24 @@ async def main():
     cmd = sys.argv[1]; os.makedirs(B('qa'), exist_ok=True)
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
-        if cmd in ('layout', 'mix', 'frames'):
+        if cmd in ('layout', 'mix', 'frames', 'cleanvoice'):
             b, pg, lay = await open_editor(p, proxy_clip())
             json.dump(lay, open(B('tpl_layout.json'), 'w'), indent=1); print('layout', json.dumps(lay)[:400])
             json.dump(tpl_bounds(lay), open(B('tpl_bounds.json'), 'w')); print('bounds', tpl_bounds(lay))
+            if os.path.exists(B('tpl_map.json')):     # left over from an earlier export (or a copied project): it would
+                os.remove(B('tpl_map.json'))          # win over the new bounds in render_seg.py and misplace the tail
+            if cmd == 'cleanvoice':
+                b64 = await pg.evaluate('''async () => { const ed = window.__ed, keep = ed.P.music; ed.P.music = [];
+                    let buf; try { buf = await ed.mixAudio(ed.LAY.total); } finally { ed.P.music = keep; }
+                    const n = buf.length, out = new Float32Array(n * 2), L = buf.getChannelData(0), R = buf.getChannelData(1);
+                    for (let i = 0; i < n; i++) { out[2*i] = L[i]; out[2*i+1] = R[i]; }
+                    const u8 = new Uint8Array(out.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+                    return btoa(s) + '|' + buf.sampleRate; }''')
+                data, sr = b64.split('|'); raw = B('clean.f32'); open(raw, 'wb').write(base64.b64decode(data))
+                c0 = tpl_bounds(lay)['clip0'] / 60
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', sr, '-ac', '2', '-i', raw, '-ss', f'{c0:.6f}',
+                                '-t', f'{CLIP_LEN:.6f}', B('clean_voice.wav')], check=True); os.remove(raw)
+                print('clean_voice.wav written (the template\'s cleaned voice, no music, on the clip clock)')
             if cmd == 'mix':
                 b64 = await pg.evaluate('''async () => { const ed = window.__ed; const buf = await ed.mixAudio(ed.LAY.total);
                     const n = buf.length, out = new Float32Array(n * 2), L = buf.getChannelData(0), R = buf.getChannelData(1);
