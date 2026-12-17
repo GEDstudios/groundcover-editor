@@ -116,8 +116,7 @@
  "cursor": {
   "travel": "balanced",
   "press": "fun",
-  "fill": "#EAB20B",
-  "stroke": "#FDF4D8",
+  "colour": "yellow",
   "mode": "smooth",
   "sigma": 0.12,
   "sigma_react": 0.04,

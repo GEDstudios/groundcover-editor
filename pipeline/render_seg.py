@@ -15,7 +15,7 @@ Background jobs may be stopped when the calling shell ends: run batches that fin
 import subprocess, json, sys, os, time, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plan import *
-from cursor_draw import Cursor
+from cursor_draw import Cursor, cursor_colour
 
 B = lambda *a: os.path.join(PROJECT_DIR, 'build', *a)
 SEG = 120
@@ -26,8 +26,9 @@ DW, DH = CW, CH
 RX0, RY0 = min(CX0, ZB[0]), min(CY0, ZB[1])                     # the source region read: crop plus any zoom bounds beyond it
 RW, RH = max(CX0 + CW, ZB[2]) - RX0, max(CY0 + CH, ZB[3]) - RY0
 OX, OY = CX0 - RX0, CY0 - RY0                                     # crop origin inside the read region
+_FILL, _STROKE = cursor_colour(PJ.get('cursor'))
 CUR = Cursor(size=0.6, press_tilt=27 if PJ.get('cursor', {}).get('press', 'fun') == 'fun' else 20,
-             fill=PJ.get('cursor', {}).get('fill', '#EAB20B'), stroke=PJ.get('cursor', {}).get('stroke', '#FDF4D8'))
+             fill=_FILL, stroke=_STROKE)
 _ST = None
 def ST():
     global _ST

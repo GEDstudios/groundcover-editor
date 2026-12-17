@@ -91,6 +91,17 @@ const CURSOR_PRESETS={
   fun:{...CURSOR_BASE,rotMax:31,vHigh:1000,clickHold:0.1,pressTilt:27,push:4},    // "100% Fun". Full lean at 1000, so short hops lean too
   serious:{...CURSOR_BASE,rotMax:0,rotFollow:0.01,rotReturn:0.05,vLow:0,vHigh:200,vSmooth:0.01,   // "0% Serious"
     clickHold:0.1,pressTilt:5,tiltAxis:50,depth:1210,pressShrink:0.055,push:1,release:0.16,
-    size:0.5,fill:'#000000',stroke:'#ffffff'}
+    size:0.5}
 };
-if (typeof module !== 'undefined') module.exports = { CursorRig, CURSOR_PRESETS };
+// The cursor is yellow, or black when asked for. It no longer follows the intro's colour.
+const CURSOR_COLOURS={yellow:{fill:'#EAB20B',stroke:'#FDF4D8'},black:{fill:'#000000',stroke:'#FFFFFF'}};
+// project.json "cursor": {"colour": "yellow" | "black"}, yellow by default. Older projects with fill/stroke keep black
+// if they had it; any other fill is drawn yellow.
+function cursorColour(c={}){
+  let name=c.colour;
+  if(name===undefined){ const f=String(c.fill||'').toUpperCase(); name=f==='#000000'?'black':'yellow';
+    if(f&&f!=='#EAB20B'&&f!=='#000000') console.error(`note: cursor fill ${f} is no longer used; drawing the yellow cursor`); }
+  if(!CURSOR_COLOURS[name]) throw new Error(`cursor colour must be 'yellow' or 'black', not ${JSON.stringify(name)}`);
+  return CURSOR_COLOURS[name];
+}
+if (typeof module !== 'undefined') module.exports = { CursorRig, CURSOR_PRESETS, CURSOR_COLOURS, cursorColour };

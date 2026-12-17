@@ -1,5 +1,5 @@
 """Python port of CursorRig.draw: same paths, same matrix chain, same 3D press projection."""
-import re, numpy as np, cv2
+import re, sys, numpy as np, cv2
 
 PATH1 = 'M13.815 21.6622C12.0603 16.2417 17.2392 11.0491 22.7126 12.8903L53.6268 23.2904C60.5686 25.6259 59.7153 35.7058 52.4796 36.8408L42.2643 38.4436C41.4093 38.5778 40.7375 39.2467 40.5998 40.1012L38.7232 51.7434C37.574 58.8659 27.7051 59.8031 25.2354 53.0242L13.9038 21.9208L13.815 21.6622Z'
 PATH2 = 'M18.6019 20.2096C18.0281 18.6346 19.53 17.0949 21.1188 17.6294L52.0327 28.0301C54.0161 28.6974 53.7723 31.5772 51.705 31.9015L37.9069 34.0661C37.0519 34.2002 36.3802 34.869 36.2424 35.7235L33.7871 50.947C33.4589 52.9821 30.6391 53.25 29.9335 51.3131L18.6019 20.2096Z'
@@ -26,6 +26,23 @@ def rz(deg):
 def ry(deg):
     a = np.radians(deg); c, s = np.cos(a), np.sin(a)
     m = np.eye(4); m[0, 0], m[0, 2], m[2, 0], m[2, 2] = c, s, -s, c; return m
+
+# The cursor is yellow, or black when asked for. It no longer follows the intro's colour.
+CURSOR_COLOURS = {'yellow': ('#EAB20B', '#FDF4D8'), 'black': ('#000000', '#FFFFFF')}
+
+def cursor_colour(cfg):
+    """(fill, stroke) from project.json "cursor": {"colour": "yellow" | "black"}, yellow by default.
+    Older projects with "fill"/"stroke" keep black if they had it; any other fill is drawn yellow."""
+    cfg = cfg or {}
+    name = cfg.get('colour')
+    if name is None:
+        fill = str(cfg.get('fill', '')).upper()
+        name = 'black' if fill == '#000000' else 'yellow'
+        if fill and fill not in ('#EAB20B', '#000000'):
+            print(f'note: cursor fill {fill} is no longer used; drawing the yellow cursor', file=sys.stderr)
+    if name not in CURSOR_COLOURS:
+        raise SystemExit(f"cursor colour must be 'yellow' or 'black', not {name!r}")
+    return CURSOR_COLOURS[name]
 
 def hexbgr(h): h = h.lstrip('#'); return (int(h[4:6], 16), int(h[2:4], 16), int(h[0:2], 16))
 

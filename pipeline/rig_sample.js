@@ -1,7 +1,7 @@
 // Compile the cursor rig from build/cursor_steps.json and sample one state per output frame -> build/cursor_states.json
 // Travel = Balanced; press = Fun (pressTilt 27, push 4, hold 0.1) unless project.json cursor says otherwise.
 //   node rig_sample.js      (GC_PROJECT = project folder)
-const { CursorRig, CURSOR_PRESETS } = require('./rig.js');
+const { CursorRig, CURSOR_PRESETS, cursorColour } = require('./rig.js');
 const fs = require('fs'), path = require('path');
 const DIR = process.env.GC_PROJECT || process.cwd();
 const PJ = JSON.parse(fs.readFileSync(path.join(DIR, 'project.json')));
@@ -9,7 +9,7 @@ const D = JSON.parse(fs.readFileSync(path.join(DIR, 'build', 'cursor_steps.json'
 const c = PJ.cursor || {};
 const P = { ...CURSOR_PRESETS[c.travel || 'balanced'], moveEase: '0, 0, 1, 1' };
 if ((c.press || 'fun') === 'fun') Object.assign(P, { pressTilt: 27, push: 4, clickHold: 0.1 });
-if (c.fill) P.fill = c.fill; if (c.stroke) P.stroke = c.stroke;
+Object.assign(P, cursorColour(c));
 const rig = CursorRig.create(D.steps, P);
 const want = D.intended.map(x => +x[0].toFixed(3)), got = rig.presses.map(p => +p[0].toFixed(3));
 console.log('presses', JSON.stringify(got)); console.log('intended', JSON.stringify(want));
