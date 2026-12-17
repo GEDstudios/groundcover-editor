@@ -78,8 +78,7 @@
  "cursor": {
   "travel": "balanced",
   "press": "fun",
-  "fill": "#EAB20B",
-  "stroke": "#FDF4D8"
+  "colour": "yellow"
  },
  "template": {
   "intro": {

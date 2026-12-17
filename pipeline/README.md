@@ -146,6 +146,8 @@ against the template's own 171 MB export (56–57 dB PSNR on template frames).
   everywhere, heavily smoothed (zero-lag Gaussian, `sigma` s) while it travels and lightly (`sigma_react` s) wherever the
   real-path rules above apply, blended over `ramp` s. Clicks land on the recorded spot; during hovers the tip stays
   within ~5 stage units of the mouse 99% of the time. Without `mode`, the hybrid (designed hops) is used.
+- Cursor colour (`"cursor": {"colour": "yellow"}`): always yellow, whatever the intro's colour; `"black"` is the only
+  other choice. Older projects with `fill`/`stroke` keep black if they had it, and any other fill is drawn yellow.
 - Zooms: wide (1.3 to 1.8), only where the narration points at one region and the cursor works inside it; full screen
   otherwise. Each move starts 0.5 to 0.9 s before the words.
 - Drift (`"drift": {"rate": 0.006, "max": 0.04}`, the default when absent; `"drift": null` turns it off): while zoomed in
