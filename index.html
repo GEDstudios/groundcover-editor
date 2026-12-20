@@ -202,6 +202,7 @@ button:disabled{cursor:default}
 .swrow{display:flex;gap:8px}
 .swrow button{width:54px;height:44px;border-radius:14px;border:1.5px solid transparent;background:var(--field);display:grid;place-items:center;padding:0}
 .swrow button span{width:24px;height:24px;border-radius:7px;border:1.5px solid var(--ink);display:block}
+.swrow button span.lk{display:grid;place-items:center}.swrow button span.lk i{width:12px;height:12px;border-radius:4px;display:block}
 .swrow button[aria-checked=true]{border-color:var(--ink);background:#fff;box-shadow:0 4px 12px rgba(19,23,35,.08)}
 /* export */
 .checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -4541,6 +4542,45 @@ const OPENINGS = {
 const OPENING_START = sh(2.85);
 let scheme = 'yellow';
 const SC = () => SCHEMES[scheme];
+// looks (designer's board, Dec 2026): Flat is the original; Gradient and Neutral recolour the same layout and motion
+const LOOKS = { flat: 'Flat', gradient: 'Gradient', neutral: 'Neutral' };
+const LG = {   // Gradient: background in design units, list tiles, chosen tile + selector ring, clip outline (default: the background)
+  green:  { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#005D46'], [0.648338, '#00A47B'], [1, '#C0EECF']]], tile: '#A1DEB5', sel: '#A1DEB5', light: true,
+            media: [[960, 0, 959.7, 1754], [[0, '#319B6A'], [1, '#0F3523']]] },
+  blue:   { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']]], tile: '#D8E8FD', sel: '#D8E8FD', light: true },
+  yellow: { bg: [[1064.9, -460.3, 1559.7, 905.9], [[0.433904, '#FFEAB4'], [0.827555, '#FFCF11']]], tile: '#EAB20B', sel: '#FECC2F', light: false },
+};
+const LN = {   // Neutral: off-white background; icon tiles (item units, from the tile's top-left) and the selector ring (share of the box) carry the colour
+  blue:   { stops: [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
+  yellow: { stops: [[0.433904, '#FFEAB4'], [0.827555, '#FFCF11']], tile: [89.8, -68.9, 195.1, 94.7], ring: [0.556, -0.475, 0.701, 0.935] },
+  green:  { stops: [[0.160747, '#005D46'], [0.648338, '#A1DEB5'], [1, '#C0EECF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
+};
+const PAPER = '#F9F4F2';
+let look = 'flat';
+function setLook(l) { look = LOOKS[l] ? l : 'flat'; }
+const lin = (ctx, v, stops, k = 1) => { const g = ctx.createLinearGradient(v[0] * k, v[1] * k, v[2] * k, v[3] * k); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+const lg = () => LG[scheme] || LG.yellow, ln = () => LN[scheme] || LN.yellow;
+function bgPaint(ctx, k = 1) { return look === 'gradient' ? lin(ctx, lg().bg[0], lg().bg[1], k) : look === 'neutral' ? PAPER : SC().bg; }   // in design units (k scales them)
+function tilePaint(ctx, sel) { return look === 'gradient' ? (sel ? lg().sel : lg().tile) : look === 'neutral' ? lin(ctx, ln().tile, ln().stops) : SC().tile; }
+function ringPaint(ctx, w, h) {   // the selector box is centred on its origin
+  if (look === 'gradient') return lg().sel;
+  if (look !== 'neutral') return SC().tile;
+  const v = ln().ring; return lin(ctx, [-w / 2 + v[0] * w, -h / 2 + v[1] * h, -w / 2 + v[2] * w, -h / 2 + v[3] * h], ln().stops);
+}
+const cardFill = () => look === 'flat' ? SC().card : '#fff';
+function mediaPaint(ctx, k = 1) { if (look === 'neutral') return PAPER; if (look !== 'gradient') return SC().tile; const m = lg().media || lg().bg; return lin(ctx, m[0], m[1], k); }
+const titleInk = () => look === 'gradient' && lg().light ? '#fff' : INK;
+const logoInk = g => look === 'neutral' || (look === 'gradient' && lg().light) ? ['#fff', INK] : [g.fill, g.vfill];   // the g on a white tile is always ink
+function fillDesign(ctx, p) {   // fill the current path; a gradient is laid out in design units, not the layer's own
+  if (typeof p === 'string') { ctx.fillStyle = p; ctx.fill(); return; }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = p; ctx.fill(); ctx.restore();
+}
+function lookCss(k, sch) {   // swatch for the Look buttons: { bg, dot } as CSS backgrounds
+  const s = SCHEMES[sch] || SCHEMES.yellow, css = st => `linear-gradient(135deg, ${st.map(([o, c]) => `${c} ${Math.round(o * 100)}%`).join(', ')})`;
+  if (k === 'gradient') return { bg: css((LG[sch] || LG.yellow).bg[1]), dot: '' };
+  if (k === 'neutral') return { bg: PAPER, dot: css((LN[sch] || LN.yellow).stops) };
+  return { bg: s.tile, dot: '' };
+}
 
 /* ================= AE keyframe evaluation ================= */
 function cubic(a, b, c, d, s) { const m = 1 - s; return m*m*m*a + 3*m*m*s*b + 3*m*s*s*c + s*s*s*d; }
@@ -4824,7 +4864,7 @@ function drawItem(ctx, TL, l, t) {
   const it = CA.items[l.item], bare = false;
   if (l.label != null) drawGCMark(ctx, 0, 0, it.tile.w, it.tile.r);   // custom subject: the groundcover mark in the tile
   else {
-    ctx.fillStyle = SC().tile; rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();
+    ctx.fillStyle = tilePaint(ctx, l.selected); rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();
     if (l.selected && l.item === 'Auto Infra') drawAutoInfra(ctx, TL, t);
     else if (l.selected && window.IconAnim && IconAnim.has(l.item)) drawLiveIcon(ctx, l.item, t);
     else drawIcon(ctx, it.icon);
@@ -4842,21 +4882,21 @@ function drawItem(ctx, TL, l, t) {
 }
 function drawLogo(ctx) {
   const g = CA.logo; ctx.save(); ctx.translate(65, 75);
-  ctx.fillStyle = g.fill; rr(ctx, 0, 0, g.w, g.h, g.r); ctx.fill();
-  ctx.translate(g.vx, g.vy); ctx.fillStyle = g.vfill; g.paths.forEach(p => ctx.fill(P(p.d), p.rule));
+  const [lf, lv] = logoInk(g); ctx.fillStyle = lf; rr(ctx, 0, 0, g.w, g.h, g.r); ctx.fill();
+  ctx.translate(g.vx, g.vy); ctx.fillStyle = lv; g.paths.forEach(p => ctx.fill(P(p.d), p.rule));
   ctx.restore();
 }
 function drawMedia(ctx, l, t, video, card) {
   if (card) {   // a clip that isn't 16:9: the card takes the clip's shape and stays a card (same geometry the editor uses for the clip itself)
     const { x, y, w, h } = card, sz = l.layerStroke.size, r = 24;
-    ctx.fillStyle = SC().tile; rr(ctx, x - sz, y - sz, w + 2 * sz, h + 2 * sz, r + sz); ctx.fill();
+    rr(ctx, x - sz, y - sz, w + 2 * sz, h + 2 * sz, r + sz); fillDesign(ctx, mediaPaint(ctx));
     ctx.save(); rr(ctx, x, y, w, h, r); ctx.clip(); ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h);
     if (video) ctx.drawImage(video, x, y, w, h, x, y, w, h);
     ctx.restore(); return;
   }
   const [MW, MH] = l.mediaSize, sz = l.layerStroke.size, r = Math.min(val(l.matteRound, t - l.start), MW / 2, MH / 2);
-  ctx.fillStyle = SC().tile;   // AE layer-style stroke (the scheme's accent)
-  rr(ctx, -sz, -sz, MW + 2 * sz, MH + 2 * sz, r + sz); ctx.fill();   // layer-style stroke, Outside = dilation of the matte
+  // AE layer-style stroke (the scheme's accent)
+  rr(ctx, -sz, -sz, MW + 2 * sz, MH + 2 * sz, r + sz); fillDesign(ctx, mediaPaint(ctx));   // layer-style stroke, Outside = dilation of the matte
   ctx.save(); rr(ctx, 0, 0, MW, MH, r); ctx.clip();
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, MW, MH);
   if (video && video.__frame) featMedia(ctx, video, MW, MH);
@@ -4901,23 +4941,23 @@ function drawSelector(ctx, TL, l, t, ov) {
   ctx.save();
   if (tracing) ctx.globalAlpha *= r01(p, 0.36, 0.92);
   rr(ctx, -w / 2 + sw, -h / 2 + sw, w - 2 * sw, h - 2 * sw, Math.max(0, radius - sw));
-  ctx.fillStyle = SC().card; ctx.fill();
+  ctx.fillStyle = cardFill(); ctx.fill();
   ctx.restore();
   if (tracing) {
     const r = Math.max(0, radius - sw / 2), length = 2 * (w + h - 2 * sw - 4 * r) + 2 * Math.PI * r;
     rr(ctx, -(w - sw) / 2, -(h - sw) / 2, w - sw, h - sw, r);
-    ctx.lineWidth = sw; ctx.lineCap = 'round'; ctx.strokeStyle = SC().tile;
+    ctx.lineWidth = sw; ctx.lineCap = 'round'; ctx.strokeStyle = ringPaint(ctx, w, h);
     ctx.setLineDash([length * p, length]); ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.roundRect(-w / 2, -h / 2, w, h, radius);
     ctx.roundRect(-w / 2 + sw, -h / 2 + sw, w - 2 * sw, h - 2 * sw, Math.max(0, radius - sw));
-    ctx.fillStyle = SC().tile; ctx.fill('evenodd');
+    ctx.fillStyle = ringPaint(ctx, w, h); ctx.fill('evenodd');
   }
   ctx.restore();
 }
 function drawFrame(ctx, TL, t, video, opt = {}) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = SC().bg; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = bgPaint(ctx); ctx.fillRect(0, 0, W, H);
   const cache = new Map();
   const selL = opt.card ? TL.selL || (TL.selL = TL.order.find(x => x.kind === 'selector')) : null, morph = selL ? selMorph(TL, selL, t, opt.card) : null;
   for (const l of TL.order) {
@@ -4942,9 +4982,9 @@ function drawFrame(ctx, TL, t, video, opt = {}) {
     ctx.globalAlpha = Math.max(0, Math.min(1, val(l.opacity, t) / 100));
     if (clipped) { drawItem(ctx, TL, l, t); ctx.restore(); continue; }
     switch (l.kind) {
-      case 'bg': ctx.fillStyle = SC().bg; ctx.fillRect(-960, -540, 1920, 1080); break;
+      case 'bg': if (look === 'flat') { ctx.fillStyle = SC().bg; ctx.fillRect(-960, -540, 1920, 1080); } else { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = bgPaint(ctx); ctx.fillRect(0, 0, W, H); ctx.restore(); } break;
       case 'logo': drawLogo(ctx); break;
-      case 'title': ctx.font = fontPx(l.fs); ctx.fillStyle = INK; ctx.textBaseline = 'alphabetic'; ctx.fillText(l.text, 0, 0); break;
+      case 'title': ctx.font = fontPx(l.fs); ctx.fillStyle = titleInk(); ctx.textBaseline = 'alphabetic'; ctx.fillText(l.text, 0, 0); break;
       case 'item': drawItem(ctx, TL, l, t); break;
       case 'selector': drawSelector(ctx, TL, l, t, morph); break;
       case 'media': drawMedia(ctx, l, t, video, opt.card); break;
@@ -4984,7 +5024,7 @@ function titleBox(TL) {
 function thumb(ctx, name, size) {
   if (name === 'Custom') { const t0 = CA.items.Workloads.tile; drawGCMark(ctx, 0, 0, size, t0.r * size / t0.w); return; }
   const it = CA.items[name]; ctx.save(); ctx.scale(size / it.tile.w, size / it.tile.h);
-  ctx.fillStyle = SC().tile; rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();
+  ctx.fillStyle = tilePaint(ctx, false); rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();
   drawIcon(ctx, it.icon); ctx.restore();
 }
 function probe(TL, t) {   // where each layer is at time t (for building other intros on the same motion)
@@ -4994,7 +5034,7 @@ function probe(TL, t) {   // where each layer is at time t (for building other i
       rect: l.rectSize ? [val(l.rectSize, t, 0), val(l.rectSize, t, 1)] : null, round: l.roundness ? val(l.roundness, t) : null, sw: l.strokeWidth ? val(l.strokeWidth, t) : null }; }
   return out;
 }
-return { initFonts, buildTimeline, drawFrame, setScheme, titleBox, textGeom, thumb, customLabelLayout, vidURL, wrapPara, probe, val, world,
+return { setLook, bgPaint, mediaPaint, lookCss, LOOKS, initFonts, buildTimeline, drawFrame, setScheme, titleBox, textGeom, thumb, customLabelLayout, vidURL, wrapPara, probe, val, world,
   SUBJECTS, SCHEMES, OPENINGS, OPENING_START, BASE_FS, MIN_FS, MAX_LINES, DEG_CHARS, LABEL_FS };
 
 })();
@@ -5899,7 +5939,7 @@ const ENG = o => o.kind === 'showcase' ? SHOW : o.kind === 'feature' ? FEAT : TE
 const featT = o => o.kind === 'showcase' ? SHOW : feat;
 const autoTitle = m => `${m} Product Showcase`;
 function newTemplate(kind) {
-  if (kind === 'feature') return { id: uid(), kind, p: { subject: 'Auto Infra', title: '', scheme: ['yellow', 'blue', 'green'][Math.floor(Math.random() * 3)], opening: 'original', customIcon: 'Auto Infra', customText: '', picked: false } };
+  if (kind === 'feature') return { id: uid(), kind, p: { subject: 'Auto Infra', title: '', scheme: ['yellow', 'blue', 'green'][Math.floor(Math.random() * 3)], look: 'flat', opening: 'original', customIcon: 'Auto Infra', customText: '', picked: false } };
   if (kind === 'showcase') return { id: uid(), kind, p: { subject: SHOW.MONTHS[new Date().getMonth()], title: '', scheme: 'yellow', customIcon: '', customText: '', picked: false } };
   if (kind === 'tech') return { id: uid(), kind, p: { subject: 'Agent Mode', title: '', customIcon: 'Agent Mode', customText: '', picked: false } };   // picked: the subject was chosen, not just left on the first one
   if (kind === 'generic' || kind === 'outro') return { id: uid(), kind, p: { title: '', style: 'scene' } };   // style: 'scene' (the landscape, the default) or 'logo' (the card)
@@ -6235,7 +6275,7 @@ function drawFramed(c, src, sw, sh, s) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';   // sharp scaling of footage
   const g = frameGeom(sw, sh, s);
   if (g.dw < W - 1 || g.dh < H - 1) {   // not 16:9: a card with a coloured border on a coloured background, like the feature intro's card
-    const L = frameLook(), { x, y, w, h } = cardRect(sw, sh), b = 15, r = 24;
+    const L = frameLook(c), { x, y, w, h } = cardRect(sw, sh), b = 15, r = 24;
     c.fillStyle = L.bg; c.fillRect(0, 0, W, H);
     c.fillStyle = L.edge; c.beginPath(); c.roundRect(x - b, y - b, w + 2 * b, h + 2 * b, r + b); c.fill();
     c.save(); c.beginPath(); c.roundRect(x, y, w, h, r); c.clip(); c.fillStyle = '#fff'; c.fillRect(x, y, w, h); c.drawImage(src, x, y, w, h); c.restore();
@@ -6244,9 +6284,11 @@ function drawFramed(c, src, sw, sh, s) {
   c.drawImage(src, g.x, g.y, g.dw, g.dh);
 }
 const LOOKS = { yellow: { bg: '#FDF4D8', edge: '#F9D97B' }, blue: { bg: '#D8E8FD', edge: '#7FB4FA' }, green: { bg: '#E0F5E7', edge: '#A1DEB5' }, purple: { bg: '#F1E6F8', edge: '#D3ABEA' } };
-function frameLook() {   // the card's colours follow the intro
+function frameLook(c) {   // the card's colours follow the intro (and its look)
   const o = introOf();
-  if (isFeat(o)) { const E = ENG(o), s = E.SCHEMES[o.p.scheme] || E.SCHEMES.yellow; return { bg: s.bg, edge: s.tile }; }
+  if (isFeat(o)) { const E = ENG(o), s = E.SCHEMES[o.p.scheme] || E.SCHEMES.yellow;
+    if (E.setLook && c) { E.setScheme(o.p.scheme); E.setLook(o.p.look); const k = W / 1920; return { bg: E.bgPaint(c, k), edge: E.mediaPaint(c, k) }; }
+    return { bg: s.bg, edge: s.tile }; }
   if (o && o.kind === 'tech') return LOOKS[techScheme(o)] || LOOKS.blue;
   return LOOKS.blue;
 }
@@ -6289,8 +6331,11 @@ function featM(s, lt) {   // the feature intro shows its whole layout, then grow
 const featAnchor = M => ({ x: Math.max(0, (W / M.s - 1920) / 2), y: Math.max(0, (H / M.s - 1080) / 2) });   // the room beyond 16:9, in design units
 function featFrame(s, lt, media) {   // into exitCv, with its background carried to the frame's edges
   const keep = { ...GM }; Object.assign(GM, featM(s, lt)); self.FEAT_ANCHOR = featAnchor(GM);
-  const g = exitCtx(), E = ENG(s); E.setScheme(s.p.scheme);
-  g.__raw(1, 0, 0, 1, 0, 0); g.fillStyle = (E.SCHEMES[s.p.scheme] || E.SCHEMES.yellow).bg; g.fillRect(0, 0, W, H); g.setTransform(1, 0, 0, 1, 0, 0);
+  const g = exitCtx(), E = ENG(s); E.setScheme(s.p.scheme); if (E.setLook) E.setLook(s.p.look);
+  const bgp = E.bgPaint ? E.bgPaint(g) : (E.SCHEMES[s.p.scheme] || E.SCHEMES.yellow).bg;
+  if (typeof bgp === 'string') { g.__raw(1, 0, 0, 1, 0, 0); g.fillStyle = bgp; g.fillRect(0, 0, W, H); }
+  else { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = bgp; g.fillRect(-1920, -1080, 5760, 3240); }   // a gradient background is laid out in design units, as in the intro
+  g.setTransform(1, 0, 0, 1, 0, 0);
   const card = cardOf(P.scenes.slice(P.scenes.indexOf(s) + 1).find(isClip));   // the first clip's shape: the highlight box grows into it and the card keeps it
   try { E.drawFrame(g, tlOf(s), lt, media || null, card ? { card } : {}); } finally { Object.assign(GM, keep); }
 }
@@ -6988,7 +7033,7 @@ function focusField(f, all) { const el = $('formBody').querySelector(`[data-fiel
 let TPL_SHOTS = {};
 async function renderTemplates() {
   const oc = mkCanvas(W, H), g = oc.getContext('2d', { alpha: false });
-  FEAT.setScheme('yellow'); FEAT.drawFrame(g, FEAT.buildTimeline('Auto Infra', EXAMPLE.feature, {}), feat.TITLE_T, null, {});
+  FEAT.setScheme('yellow'); FEAT.setLook('flat'); FEAT.drawFrame(g, FEAT.buildTimeline('Auto Infra', EXAMPLE.feature, {}), feat.TITLE_T, null, {});
   TPL_SHOTS.feature = downscale(oc);
   SHOW.setScheme('yellow'); SHOW.drawFrame(g, SHOW.buildTimeline(SHOW.MONTHS[new Date().getMonth()], autoTitle(SHOW.MONTHS[new Date().getMonth()])), 3.2, null, {});
   TPL_SHOTS.showcase = downscale(oc);
@@ -7216,7 +7261,7 @@ function paintBlock(c, o, wpx, hpx, m, r) {
     g.fillStyle = '#101828'; g.font = '600 15px "Degular Display", sans-serif'; g.fillText('groundcover', 10, h - 12);
   } else if (isFeat(o) || o.kind === 'tech') {
     const icon = o.p.subject === 'Custom' ? o.p.customIcon : o.p.subject;
-    if (isFeat(o)) { const E = ENG(o); E.setScheme(o.p.scheme); g.fillStyle = E.SCHEMES[o.p.scheme].bg; g.fillRect(0, 0, w, h); }
+    if (isFeat(o)) { const E = ENG(o); E.setScheme(o.p.scheme); if (E.setLook) E.setLook(o.p.look); g.fillStyle = E.bgPaint ? E.bgPaint(g, w / 1920) : E.SCHEMES[o.p.scheme].bg; g.fillRect(0, 0, w, h); }
     else { const sc = TECH.SCHEMES[techScheme(o)], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, sc.top); gr.addColorStop(1, '#F9F4F2'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
     { const s = h - 30; g.save(); g.translate(8, 24); ENG(o).thumb(g, o.p.subject === 'Custom' ? 'Custom' : icon, s); g.restore(); }
   }
@@ -7766,12 +7811,14 @@ function formIntro(box) {
       <div class="custom" data-custom ${o.p.subject === 'Custom' ? '' : 'hidden'}><input class="cfield" data-field="customText" type="text" maxlength="40" placeholder="Name it" value="${esc(o.p.customText)}" spellcheck="false" autocomplete="off" aria-label="Name of your subject"><p class="note" data-note="customText" hidden></p><div class="askalt" data-askalt="customText" hidden>No name for it? <button type="button" data-logoalt>Use the groundcover intro instead</button></div><div class="hint" data-hint="customText" hidden></div></div></div>
     <div class="fgrp" data-grp="title"><h2>Title</h2><textarea class="area" data-field="title" rows="2" maxlength="140" spellcheck="false" placeholder="Type your title" aria-label="Title">${esc(o.p.title)}</textarea><p class="note" data-note="title" hidden></p><div class="hint" data-hint="title" hidden></div><div class="askalt" data-askalt="title" hidden>No title? <button type="button" data-logoalt>Use the groundcover intro instead</button></div></div>
     ${isF ? `<div class="fgrp" data-grp="colour"${isS ? ' data-keep' : ''}><h2>Colour</h2><div class="swrow" role="radiogroup" aria-label="Colour" data-seg="scheme">${Object.entries(E.SCHEMES).map(([k, sc]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${k === o.p.scheme}" aria-label="${sc.label}" data-tip="${sc.label}"><span style="background:${sc.tile}"></span></button>`).join('')}</div></div>
+` : ''}${o.kind === 'feature' ? `<div class="fgrp" data-grp="look"><h2>Look</h2><div class="swrow" role="radiogroup" aria-label="Look" data-seg="look">${Object.entries(E.LOOKS).map(([k, lab]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${k === (o.p.look || 'flat')}" aria-label="${lab}" data-tip="${lab}">${lookSpan(k, o.p.scheme)}</button>`).join('')}</div></div>
 ` : ''}`;
   bindKind(box); box.querySelectorAll('[data-logoalt]').forEach(b => b.onclick = useLogoIntro);
   const cin = box.querySelector('[data-cin]'), list = box.querySelector('.clist'), lab = n => n === 'Custom' ? 'Something else' : n;
   let opts = [], act = 0;
   const paintIcons = () => {
     if (isF) E.setScheme(o.p.scheme);
+    if (E.setLook) E.setLook(o.p.look);
     const ic = box.querySelector('.cico'), g = ic.getContext('2d'); g.clearRect(0, 0, 64, 64); ic.classList.toggle('none', !picked(o)); if (picked(o)) E.thumb(g, o.p.subject, 64);
     list.querySelectorAll('canvas').forEach(c => { const g2 = c.getContext('2d'); g2.clearRect(0, 0, 56, 56); E.thumb(g2, c.parentElement.dataset.subj, 56); });
   };
@@ -8262,10 +8309,17 @@ function bindFields(o, box) {
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (guide) gNext(); else if (f === 'customText') stageEdit(o, 'title'); else el.blur(); } });
   });
 }
+const lookSpan = (k, sch) => { const c = FEAT.lookCss(k, sch); return `<span class="lk" style="background:${c.bg}">${c.dot ? `<i style="background:${c.dot}"></i>` : ''}</span>`; };
 function bindSegs(o, box, after) {
   box.querySelectorAll('[data-seg=scheme]').forEach(s => s.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (o.p.scheme === v) return;
     record(); o.p.scheme = v; s.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
+    if (o.kind === 'feature') box.querySelectorAll('[data-seg=look] button').forEach(x => { x.innerHTML = lookSpan(x.dataset.v, v); });
+    if (after) after(); showItem(o, 'card'); commit();
+  }));
+  box.querySelectorAll('[data-seg=look]').forEach(s => s.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if ((o.p.look || 'flat') === v) return;
+    record(); o.p.look = v; s.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
     if (after) after(); showItem(o, 'card'); commit();
   }));
 }

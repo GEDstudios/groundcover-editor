@@ -85,7 +85,8 @@
    "kind": "feature",
    "subject": "Auto Infra",
    "title": "Right-Sized\nby Default",
-   "scheme": "yellow"
+   "scheme": "yellow",
+   "look": "flat"
   },
   "tags": [],
   "music": {
