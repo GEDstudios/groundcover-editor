@@ -17,8 +17,10 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
 | `impl.py` | Job logic (probe, take), reloaded for every job so fixes need no restart |
 | `patches.py` | Response rewriting. The default changes nothing: the recording shows the tenant's live data |
 | `canvasfix.js`, `measure.js` | Page helpers: stable canvas reads; rects of tabs, cards, cells, plots, legends, pickers |
-| `make_job.py` | Writes probe and take jobs |
-| `paths.py` | The beat list as code: `Path`, `go` (with `shield`), `click`, `Chart`, `trace` |
+| `make_job.py` | Writes probe and take jobs (`--calls` keeps the API calls in a probe; `--no-canvasfix` skips the canvas helper) |
+| `probe.sh` | `bash probe.sh NAME URL [make_job args]`: queues a probe, waits, prints OK or the error, writes a 1400 px JPG preview |
+| `mkfind.py` | `python3 mkfind.py OUT.js 'text' 'prefix*' ...`: a probe eval returning the rects of the elements showing those texts |
+| `paths.py` | The beat list as code: `Path`, `go` (with `shield`), `click`, `key`/`type` (keyboard on exact frames), `scroll` (wheel on the move ease), `Chart`, `trace` |
 | `tools/scan_readouts.py` | Every moment a chart read-out shows in a take; fails on any outside the beats |
 | `tools/compare_panels.py` | Original above take, panel by panel, for the data check before delivery |
 | `tools/trace_bands.py` | Envelopes of a band chart (node CPU) traced from a frame of an old video |
@@ -50,7 +52,15 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
   carry (wording, rounding). Change data and wording only, never the app's look: fonts, colours, icons, sidebar,
   widths, badges and buttons stay exactly as today's app draws them. Trace every panel that carries data, including
   the ones the narration never mentions, and compare them all with the original before recording.
-- Never create, edit or delete anything in the tenant.
+- **Another date.** `patches.py` may define `request(url, post_data, job)` returning `(url, post_data)` (either may be
+  `None` to keep it): the recorder then fetches that instead. Shift the query window forward to live data and shift the
+  responses back, so the page shows the old video's dates with today's data. `patch_text(url, post_data, body, job)`
+  rewrites a response that isn't JSON (an event stream). `out[...]['calls']` (probe `--calls`) records each call's
+  `status` and what was `sent`.
+- Never create, edit or delete anything in the tenant. `impl.py` refuses PUT, PATCH, DELETE and any POST whose path looks
+  like a write (enable, disable, toggle, create, update, delete, apply, save, upsert, mutation) with a 403, and logs it as
+  `blocked-write` in the probe's `route_log`. A dialog that would make a change is shown and closed with Cancel, never
+  confirmed. A display-only permission patch (for example `/api/rbac/member`) may open such a dialog for a view-only account.
 
 ## Notes from the first re-record
 
@@ -59,5 +69,7 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
   trigger in `content.js` and force them with `P.tip()` at exact frames.
 - The page clock at frame 0 runs about 0.5 s ahead of `fake_time` (load and settle). A chart's axis ends at the clock
   when its range was picked: `Chart(..., axis_end_ts=fake_time + 0.5 + click_time - take_start)`.
+- A time-range picker without the range the video shows: click it, `P.type()` the range (`12h`) and `P.key(t, 'Enter')`.
+- `scroll` needs the cursor resting over the scrolling area; probe the page at each scroll offset first.
 - Write every frame into the path (`Path.sample()` does): the recorder interpolates linearly between steps, so sparse
   steps drift across holds.

@@ -43,7 +43,7 @@ class Path:
     def __init__(self, t_start, t_end, start_xy):
         self.t0, self.t1 = t_start, t_end
         self.keys = [(t_start, start_xy[0], start_xy[1], 'hold')]
-        self.presses, self.loads, self.evals = [], [], []
+        self.presses, self.loads, self.evals, self.keys_, self.wheels = [], [], [], [], []
 
     def at(self, t, x, y, how='lin'):
         """be at (x, y) at time t; how = interpolation used to arrive here from the previous key"""
@@ -69,6 +69,24 @@ class Path:
         """force a tooltip through content.js's window.__gcTip (keyboard focus), for exact tooltip timing"""
         self.eval(t, "() => window.__gcTip(%s, %s)" % (json.dumps(text), 'true' if on else 'false'))
 
+    def key(self, t, k):
+        """a key at exactly this frame: one character is typed, a name ('Enter', 'Backspace') is pressed"""
+        self.keys_.append([round(t - self.t0, 4), k])
+
+    def type(self, t, text, every=0.1):
+        """type text one character per `every` seconds, starting at t"""
+        for i, ch in enumerate(text):
+            self.key(t + i * every, ch)
+
+    def scroll(self, t0, t1, dy):
+        """scroll by dy CSS px between t0 and t1 with the move ease (whole px per frame; the cursor must rest over the
+        scrolling area)"""
+        n = max(1, int(round((t1 - t0) * FPS))); done = 0
+        for i in range(1, n + 1):
+            want = int(round(dy * EASE(i / n)))
+            if want != done:
+                self.wheels.append([round(t0 + i / FPS - self.t0, 4), want - done]); done = want
+
     def load(self, t, seconds=4):
         """after a click that loads data: let the network run in real time for `seconds` before stepping on"""
         self.loads.append([round(t - self.t0, 4), seconds])
@@ -88,7 +106,7 @@ class Path:
                 e = EASE(u) if b[3] == 'ease' else u
                 x, y = a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e
             steps.append([round(i / FPS, 4), round(x, 2), round(y, 2)])
-        return {'fps': FPS, 'steps': steps, 'presses': self.presses, 'loads': self.loads, 'evals': self.evals,
+        return {'fps': FPS, 'steps': steps, 'presses': self.presses, 'loads': self.loads, 'evals': self.evals, 'keys': self.keys_, 'wheels': self.wheels,
                 'end': round(self.t1 - self.t0, 4), 't_old0': self.t0}
 
 
