@@ -156,6 +156,9 @@ against the template's own 171 MB export (56–57 dB PSNR on template frames).
 - Zoom bounds (`"zoom_bounds": [x0, y0, x1, y1]`, native px): zoomed-in views may use the whole recorded screen, not only
   the 16:9 crop. A Mac screen is taller than 16:9, so the rows below the crop hold real UI.
 - No speaker: `"camera": null` (Cap screen-only) or `"camera": {"none": true}` (re-recorded); the screen is always shown.
+- Feature intro look (`template.intro.look`): `"flat"` (the default when absent), `"gradient"` or `"neutral"`, in the
+  intro's colour (`template.intro.scheme`). Gradient and Neutral are the designer's Dec 2026 looks; the thumbnail takes the
+  same look.
 - Template audio: its defaults (full clean-up). To change them, set `template.audio` to the template's own options,
   e.g. `{"clean": false, "comp": false, "quiet": false, "even": false, "limit": true}`. With `limit` off, `template.py`
   turns the whole mix down until its true peak is under -1 dBTP.

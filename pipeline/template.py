@@ -24,6 +24,7 @@ SETUP = r'''async (T) => {
   const intro = newTemplate(T.intro.kind);
   Object.assign(intro.p, { subject: T.intro.subject, customIcon: T.intro.subject, title: T.intro.title, picked: true, opening: 'original' });
   if (T.intro.scheme) intro.p.scheme = T.intro.scheme;
+  if (T.intro.look) intro.p.look = T.intro.look;   // Feature intro: flat (default), gradient or neutral
   if (T.intro.customText) intro.p.customText = T.intro.customText;
   const outro = newTemplate('outro'); outro.p.style = T.outro;
   const tags = (T.tags || []).map(g => { const o = newTemplate('lower');
