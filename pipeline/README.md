@@ -175,11 +175,11 @@ frame matches `build/tpl.mp4` in YUV to within a level.
 - No speaker: `"camera": null` (Cap screen-only) or `"camera": {"none": true}` (re-recorded); the screen is always shown.
 - Feature intro look (`template.intro.look`): `"flat"` (the default when absent), `"gradient"` or `"neutral"`, in the
   intro's colour (`template.intro.scheme`). Gradient and Neutral are the designer's Dec 2026 looks; the thumbnail takes the
-  same look. The board is a Display P3 Figma file: every look colour is used as its sRGB equivalent (CSS Color 4 gamut
-  mapping), e.g. yellow `#FFEAB4` → `#FFE9AD`, `#FFCF11` → `#FFCD00`, `#EAB20B` → `#F3B000`, `#FECC2F` → `#FFCA00`;
-  blue `#2A81FE` → `#0083FF`, `#C0E0FF` → `#B8E1FF`, `#D8E8FD` → `#D4E9FF`; green `#005D46` → `#005E45`,
-  `#00A47B` → `#00A37A`, `#C0EECF` → `#B3F0CD`, `#A1DEB5` → `#8EE0B2`, `#319B6A` → `#009E66`, `#0F3523` → `#003621`.
-  Flat schemes and showcase colours are used as they are. The chosen item's
+  same look. The board is a Display P3 Figma file, so `LG` and `LN` keep its P3 hex codes and the editor converts them as
+  Figma's own sRGB export does (`p3`, `p3stops`): a gradient is blended in P3, then each colour is clipped to sRGB. Converting
+  only the stops and blending in sRGB is visibly wrong where the blend runs outside sRGB (a grey cast at green's light end and
+  yellow's lower edge). Checked against the board's sRGB export: within 1 to 2 levels. Flat schemes and showcase colours are
+  sRGB already and are used as they are. The chosen item's
   tile stays in the list colour until the selector highlights it, then switches on that frame.
 - Template audio: its defaults (full clean-up). To change them, set `template.audio` to the template's own options,
   e.g. `{"clean": false, "comp": false, "quiet": false, "even": false, "limit": true}`. With `limit` off, `template.py`
