@@ -7,7 +7,7 @@
       configurable: true, enumerable: d.enumerable, get() { return d.get.call(this); },
       set(v) {
         const c = Math.round(this[client]);
-        if (dpr() > 1 && c > 0 && Math.round(v) === c) v = Math.round(c * dpr());
+        if (dpr() > 1 && c > 0 && Math.abs(Math.round(v) - c) <= 2) v = Math.round(c * dpr());
         d.set.call(this, v);
       }
     });

@@ -114,7 +114,7 @@ def comp_frame(src_, n):
 
 def encoder(path, extra_in=None):
     return subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-'] + (extra_in or []) +
-                            ['-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int'] + X264 + ['-an', path], stdin=subprocess.PIPE)
+                            ['-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv'] + X264 + ['-an', path], stdin=subprocess.PIPE)
 
 def comp_chunks(chunks):
     bd = bounds(); first = chunks[0] * SEG - bd['clip0']; src_ = Sources(e2a(first / FPS))
@@ -185,7 +185,10 @@ def match():
     print('template colour offsets (compositor - template), Y U V:', d.round(2))
 
 def yuv_encoder(path):
-    return subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-'] +
+    # the frames are already Rec.709 YUV: tag the input as such, or ffmpeg 8 reads untagged YUV as BT.601 and converts it
+    # to the BT.709 asked for below (a 3-6 level shift: the template's yellows came out duller and greener)
+    return subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{OUT_W}x{OUT_H}', '-r', '60',
+                             '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-i', '-'] +
                             X264 + ['-an', path], stdin=subprocess.PIPE)
 
 def tpl_chunk(c):
@@ -232,7 +235,7 @@ def headtail():
     n_all = head + NCLIP - tail0
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{OUT_W}x{OUT_H}', '-r', '60', '-i', '-',
                             '-i', B('voice_short.wav'), '-map', '0:v', '-map', '1:a', '-frames:v', str(n_all),
-                            '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int', '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p',
+                            '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv', '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p',
                             '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000',
                             B('clip_short.mp4')], stdin=subprocess.PIPE)
     for rng in (range(0, head), range(tail0, NCLIP)):
@@ -249,7 +252,7 @@ def build():
     open(B('segs', 'list.txt'), 'w').write(''.join(f"file 'seg_{c:03d}.mp4'\n" for c in range(nch)))
     out = os.path.join(PROJECT_DIR, PJ.get('output_name', 'groundcover.mp4'))
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', B('segs', 'list.txt'), '-i', B('mix.wav'),
-                    '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out], check=True)
+                    '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out], check=True)
     print('built', out, os.path.getsize(out) // 1_000_000, 'MB')
 
 def still(ts):
