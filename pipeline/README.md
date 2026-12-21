@@ -175,8 +175,11 @@ frame matches `build/tpl.mp4` in YUV to within a level.
 - No speaker: `"camera": null` (Cap screen-only) or `"camera": {"none": true}` (re-recorded); the screen is always shown.
 - Feature intro look (`template.intro.look`): `"flat"` (the default when absent), `"gradient"` or `"neutral"`, in the
   intro's colour (`template.intro.scheme`). Gradient and Neutral are the designer's Dec 2026 looks; the thumbnail takes the
-  same look. The board is a Display P3 Figma file: its yellows are used as their sRGB equivalents (CSS Color 4 gamut
-  mapping: `#FFEAB4` → `#FFE9AD`, `#FFCF11` → `#FFCD00`, `#EAB20B` → `#F3B000`, `#FECC2F` → `#FFCA00`). The chosen item's
+  same look. The board is a Display P3 Figma file: every look colour is used as its sRGB equivalent (CSS Color 4 gamut
+  mapping), e.g. yellow `#FFEAB4` → `#FFE9AD`, `#FFCF11` → `#FFCD00`, `#EAB20B` → `#F3B000`, `#FECC2F` → `#FFCA00`;
+  blue `#2A81FE` → `#0083FF`, `#C0E0FF` → `#B8E1FF`, `#D8E8FD` → `#D4E9FF`; green `#005D46` → `#005E45`,
+  `#00A47B` → `#00A37A`, `#C0EECF` → `#B3F0CD`, `#A1DEB5` → `#8EE0B2`, `#319B6A` → `#009E66`, `#0F3523` → `#003621`.
+  Flat schemes and showcase colours are used as they are. The chosen item's
   tile stays in the list colour until the selector highlights it, then switches on that frame.
 - Template audio: its defaults (full clean-up). To change them, set `template.audio` to the template's own options,
   e.g. `{"clean": false, "comp": false, "quiet": false, "even": false, "limit": true}`. With `limit` off, `template.py`

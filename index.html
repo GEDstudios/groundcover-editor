@@ -4545,15 +4545,15 @@ const SC = () => SCHEMES[scheme];
 // looks (designer's board, Dec 2026): Flat is the original; Gradient and Neutral recolour the same layout and motion
 const LOOKS = { flat: 'Flat', gradient: 'Gradient', neutral: 'Neutral' };
 const LG = {   // Gradient: background in design units, list tiles, chosen tile + selector ring, clip outline (default: the background)
-  green:  { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#005D46'], [0.648338, '#00A47B'], [1, '#C0EECF']]], tile: '#A1DEB5', sel: '#A1DEB5', light: true,
-            media: [[960, 0, 959.7, 1754], [[0, '#319B6A'], [1, '#0F3523']]] },
-  blue:   { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']]], tile: '#D8E8FD', sel: '#D8E8FD', light: true },
-  yellow: { bg: [[1064.9, -460.3, 1559.7, 905.9], [[0.433904, '#FFE9AD'], [0.827555, '#FFCD00']]], tile: '#F3B000', sel: '#FFCA00', light: false },   // the board's Display P3 #FFEAB4, #FFCF11, #EAB20B, #FECC2F as sRGB (CSS Color 4 gamut mapping)
+  green:  { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#005E45'], [0.648338, '#00A37A'], [1, '#B3F0CD']]], tile: '#8EE0B2', sel: '#8EE0B2', light: true,
+            media: [[960, 0, 959.7, 1754], [[0, '#009E66'], [1, '#003621']]] },
+  blue:   { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#0083FF'], [0.648338, '#B8E1FF'], [0.850962, '#B8E1FF']]], tile: '#D4E9FF', sel: '#D4E9FF', light: true },
+  yellow: { bg: [[1064.9, -460.3, 1559.7, 905.9], [[0.433904, '#FFE9AD'], [0.827555, '#FFCD00']]], tile: '#F3B000', sel: '#FFCA00', light: false },   // the board's Display P3 colours as sRGB (CSS Color 4 gamut mapping), see the README
 };
 const LN = {   // Neutral: off-white background; icon tiles (item units, from the tile's top-left) and the selector ring (share of the box) carry the colour
-  blue:   { stops: [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
+  blue:   { stops: [[0.160747, '#0083FF'], [0.648338, '#B8E1FF'], [0.850962, '#B8E1FF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
   yellow: { stops: [[0.433904, '#FFE9AD'], [0.827555, '#FFCD00']], tile: [89.8, -68.9, 195.1, 94.7], ring: [0.556, -0.475, 0.701, 0.935] },
-  green:  { stops: [[0.160747, '#005D46'], [0.648338, '#A1DEB5'], [1, '#C0EECF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
+  green:  { stops: [[0.160747, '#005E45'], [0.648338, '#8EE0B2'], [1, '#B3F0CD']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
 };
 const PAPER = '#F9F4F2';
 let look = 'flat';
