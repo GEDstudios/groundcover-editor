@@ -4548,11 +4548,11 @@ const LG = {   // Gradient: background in design units, list tiles, chosen tile 
   green:  { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#005D46'], [0.648338, '#00A47B'], [1, '#C0EECF']]], tile: '#A1DEB5', sel: '#A1DEB5', light: true,
             media: [[960, 0, 959.7, 1754], [[0, '#319B6A'], [1, '#0F3523']]] },
   blue:   { bg: [[-1327.4, -538.6, 2329.6, 1400.5], [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']]], tile: '#D8E8FD', sel: '#D8E8FD', light: true },
-  yellow: { bg: [[1064.9, -460.3, 1559.7, 905.9], [[0.433904, '#FFEAB4'], [0.827555, '#FFCF11']]], tile: '#EAB20B', sel: '#FECC2F', light: false },
+  yellow: { bg: [[1064.9, -460.3, 1559.7, 905.9], [[0.433904, '#FFE9AD'], [0.827555, '#FFCD00']]], tile: '#F3B000', sel: '#FFCA00', light: false },   // the board's Display P3 #FFEAB4, #FFCF11, #EAB20B, #FECC2F as sRGB (CSS Color 4 gamut mapping)
 };
 const LN = {   // Neutral: off-white background; icon tiles (item units, from the tile's top-left) and the selector ring (share of the box) carry the colour
   blue:   { stops: [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
-  yellow: { stops: [[0.433904, '#FFEAB4'], [0.827555, '#FFCF11']], tile: [89.8, -68.9, 195.1, 94.7], ring: [0.556, -0.475, 0.701, 0.935] },
+  yellow: { stops: [[0.433904, '#FFE9AD'], [0.827555, '#FFCD00']], tile: [89.8, -68.9, 195.1, 94.7], ring: [0.556, -0.475, 0.701, 0.935] },
   green:  { stops: [[0.160747, '#005D46'], [0.648338, '#A1DEB5'], [1, '#C0EECF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
 };
 const PAPER = '#F9F4F2';
@@ -4864,7 +4864,7 @@ function drawItem(ctx, TL, l, t) {
   const it = CA.items[l.item], bare = false;
   if (l.label != null) drawGCMark(ctx, 0, 0, it.tile.w, it.tile.r);   // custom subject: the groundcover mark in the tile
   else {
-    ctx.fillStyle = tilePaint(ctx, l.selected); rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();
+    ctx.fillStyle = tilePaint(ctx, l.selected && t >= (TL.selIn ?? (TL.selIn = (TL.order.find(x => x.kind === 'selector') || { in: 0 }).in))); rr(ctx, 0, 0, it.tile.w, it.tile.h, it.tile.r); ctx.fill();   // the chosen tile keeps the list colour until the selector highlights it
     if (l.selected && l.item === 'Auto Infra') drawAutoInfra(ctx, TL, t);
     else if (l.selected && window.IconAnim && IconAnim.has(l.item)) drawLiveIcon(ctx, l.item, t);
     else drawIcon(ctx, it.icon);

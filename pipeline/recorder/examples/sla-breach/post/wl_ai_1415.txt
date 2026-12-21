@@ -1,0 +1,1 @@
+https://app.groundcover.com/traces/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&workload=invite-worker&namespace=party-shop&cluster=full-loop-demo&env=prod&start=2026-11-05T12%3A00%3A00.000Z&end=2026-11-05T13%3A00%3A00.000Z&selectedTab=auto-infra

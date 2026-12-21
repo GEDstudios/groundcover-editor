@@ -25,6 +25,7 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
 | `tools/compare_panels.py` | Original above take, panel by panel, for the data check before delivery |
 | `tools/trace_bands.py` | Envelopes of a band chart (node CPU) traced from a frame of an old video |
 | `examples/right-sized/` | A complete re-record (Right-Sized by Default, Dec 2026): patches, page overrides, data, paths |
+| `examples/sla-breach/` | A re-record shown on an old date with live data (50 Millicores Away From an SLA Breach, Dec 2026): time-shift patches, a Cancel-only dialog, typed time range |
 
 ## Running it
 

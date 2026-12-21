@@ -76,6 +76,10 @@ An old video whose screen is re-recorded in the groundcover app (see `recorder/R
 Then steps 4 and 6–11 as usual, with `"camera": {"none": true}` and `"display_fps": 60`. A line cut from the voice
 moves every later beat: rebuild the affected takes' paths on the new clock rather than cutting the picture.
 
+Look at the frames on both sides of every take join in `src/display.mp4` (and later in the compositor stills): a blank
+page, a skeleton or a spinner in the last frames of a take flashes at the cut. Move that take's `to` (and the next take's
+`from`) earlier until the cut lands on the last fully drawn frame; 1–3 frames is usual.
+
 ## Title card
 
 `title-card/` replaces a badly designed title card with the landscape title card (the recipe and the rules for when to use
@@ -126,6 +130,12 @@ If cuts change, rerun steps 4–6 and everything after, because the timeline mov
 H.264 High, 4K60, x264 `slow` CRF 17, bt709 tagged, 2 s closed GOPs, AAC 256k: about 50 MB for 71 s, visually lossless
 against the template's own 171 MB export (56–57 dB PSNR on template frames).
 
+Colour: every chunk carries BT.709 primaries, transfer and matrix, limited range, and `build` re-stamps all three on
+the joined stream. The template chunks pass the editor's YUV through untouched: their raw input is tagged BT.709,
+because ffmpeg 8 reads untagged YUV as BT.601 and would convert it to the BT.709 asked for (a 3–6 level shift that made
+the intro's yellows duller and greener). Check the finished file: `ffprobe` shows `bt709` for all three, and an intro
+frame matches `build/tpl.mp4` in YUV to within a level.
+
 ## Settings that came from review
 
 - Cursor precision: on the real path the cursor follows the log exactly (interpolated, 10 ms zero-lag smoothing, no
@@ -148,9 +158,16 @@ against the template's own 171 MB export (56–57 dB PSNR on template frames).
   within ~5 stage units of the mouse 99% of the time. Without `mode`, the hybrid (designed hops) is used.
 - Cursor colour (`"cursor": {"colour": "yellow"}`): always yellow, whatever the intro's colour; `"black"` is the only
   other choice. Older projects with `fill`/`stroke` keep black if they had it, and any other fill is drawn yellow.
-- Zooms: wide (1.3 to 1.8), only where the narration points at one region and the cursor works inside it; full screen
-  otherwise. Each move starts 0.5 to 0.9 s before the words.
-- Drift (`"drift": {"rate": 0.006, "max": 0.04}`, the default when absent; `"drift": null` turns it off): while zoomed in
+- Zooms: only where the narration points at one region and the cursor works inside it; full screen otherwise. Each
+  move starts 0.5 to 0.9 s before the words. Frame the whole section being talked about (the chart with its title and
+  legend, the card, the table, the dialog), never cut through it: most zooms are gentle, 1.15 to 1.2 (they drop the
+  sidebar and header), 1.4 to 1.6 only when the whole section still fits, 1.8 only for a small subject such as a dialog.
+  Check every zoom on a crop sheet (the crop drawn on the source frames with the words) before rendering.
+- Zooms only show where the compositor owns the frame: after the template's head (`tpl_a`, the first clip seconds the
+  intro still covers) and before its tail (`tpl_b`, where the outro starts). Start the opening zoom after `tpl_a`; skip a
+  zoom whose hold would end within ~1.5 s of the outro (it would only have to come out again).
+- Drift (`"drift": {"rate": 0.006, "max": 0.02}`, the default when absent (4% let the crop's edges creep into the
+  framed section on long holds); `"drift": null` turns it off): while zoomed in
   the view pushes in slowly and linearly, slowed on long holds so it never stops, and anchored to any edge of the zoom
   bounds the view rests against. At full screen it holds still (set `"when_full": true` to drift there too).
 - Zoom bounds (`"zoom_bounds": [x0, y0, x1, y1]`, native px): zoomed-in views may use the whole recorded screen, not only
@@ -158,7 +175,9 @@ against the template's own 171 MB export (56–57 dB PSNR on template frames).
 - No speaker: `"camera": null` (Cap screen-only) or `"camera": {"none": true}` (re-recorded); the screen is always shown.
 - Feature intro look (`template.intro.look`): `"flat"` (the default when absent), `"gradient"` or `"neutral"`, in the
   intro's colour (`template.intro.scheme`). Gradient and Neutral are the designer's Dec 2026 looks; the thumbnail takes the
-  same look.
+  same look. The board is a Display P3 Figma file: its yellows are used as their sRGB equivalents (CSS Color 4 gamut
+  mapping: `#FFEAB4` → `#FFE9AD`, `#FFCF11` → `#FFCD00`, `#EAB20B` → `#F3B000`, `#FECC2F` → `#FFCA00`). The chosen item's
+  tile stays in the list colour until the selector highlights it, then switches on that frame.
 - Template audio: its defaults (full clean-up). To change them, set `template.audio` to the template's own options,
   e.g. `{"clean": false, "comp": false, "quiet": false, "even": false, "limit": true}`. With `limit` off, `template.py`
   turns the whole mix down until its true peak is under -1 dBTP.
