@@ -4520,9 +4520,12 @@ const SPACING = 238.3562, SEG1 = 1924.654, STAGGER = 2 / 60;
 const E = EXTRA_SLOTS * SPACING, D = Math.round(E / SEG1 * 60) / 60;
 const sh = t => (t >= 2.8 ? t + D : t);
 // title box (AE text layers / Figma text node)
-const BASE_FS = 150, MIN_FS = 124, LONG_FS = 100, ABS_MIN_FS = 80, WRAP_W = 1018.4, MAX_LINES = 3;
+const BASE_FS = 200, MIN_FS = 124, LONG_FS = 100, ABS_MIN_FS = 80, WRAP_W = 1018.4, MAX_LINES = 3;
 const TEXT_X = 443.41449846540183 + 181.3956298828125 - 560.12878;   // AE box left in comp space
-const BOTTOM_BASELINE = 939.0180 + 200.9454345703125 - 155.5513;     // "in Action" resting baseline
+const BOTTOM_BASELINE = 975;     // last line, designer's intro frame (29 Dec 2026): 200 px lines, 200 px apart
+const AE_TITLE = { fs: 150, base: 939.0180 + 200.9454345703125 - 155.5513 };   // the .aep's own title, still the reference the showcase intro borrows its motion from (custom.raw)
+// the list and the selector as on the designer's intro frame: wider row pitch, and a box that hugs the chosen label
+const LIST_PITCH = 248.136, SEL_H = 231.55, SEL_PAD = [34.84, 62.8];   // outer height; outer edge to tile, label's end to outer edge
 const TOP_LIMIT = 250;     // never let the title climb into the logo
 const INK = '#101828', FPS = 60, W = 1920, H = 1080;
 // colour schemes (Figma "color schemes" frames): background, icon tile + selector ring + video border, selected-card fill
@@ -4694,27 +4697,42 @@ function wrapAll(paras, fs, maxLines, split) {
   }
   return lines;
 }
-const topOK = (n, fs) => BOTTOM_BASELINE - (n - 1) * fs - 0.6 * fs >= TOP_LIMIT;
-function layoutTitle(raw) {
+const topOK = (n, fs, base = BOTTOM_BASELINE) => base - (n - 1) * fs - 0.6 * fs >= TOP_LIMIT;
+function layoutTitle(raw, ae) {
+  const BASE = ae ? AE_TITLE.fs : BASE_FS, BOT = ae ? AE_TITLE.base : BOTTOM_BASELINE;
   const paras = raw.replace(/\r/g, '').split('\n').map(s => s.trim().split(/\s+/).filter(Boolean)).filter(p => p.length);
-  if (!paras.length) return { lines: [], fs: BASE_FS, note: 'No title' };
+  if (!paras.length) return { lines: [], fs: BASE, note: 'No title' };
   const fit = (from, to, step, maxN, split) => {
-    for (let fs = from; fs >= to; fs -= step) { const lines = wrapAll(paras, fs, maxN, split); if (lines && topOK(lines.length, fs)) return { lines, fs }; }
+    for (let fs = from; fs >= to; fs -= step) { const lines = wrapAll(paras, fs, maxN, split); if (lines && topOK(lines.length, fs, BOT)) return { lines, fs }; }
     return null;
   };
   const desc = r => `${r.lines.length} line${r.lines.length > 1 ? 's' : ''} · ${r.fs}px`;
   let r;
-  if ((r = fit(BASE_FS, MIN_FS, 1, MAX_LINES))) return { ...r, note: desc(r) + (r.fs < BASE_FS ? ' (reduced to fit)' : '') };
+  if ((r = fit(BASE, MIN_FS, 1, MAX_LINES))) return { ...r, note: desc(r) + (r.fs < BASE ? ' (reduced to fit)' : '') };
   if ((r = fit(MIN_FS, LONG_FS, 2, 7))) return { ...r, note: desc(r) + ' — long title', warn: r.lines.length > MAX_LINES };
   if ((r = fit(LONG_FS - 2, ABS_MIN_FS, 2, 8))) return { ...r, note: desc(r) + ' — reduced for a long word', warn: true };
   if ((r = fit(LONG_FS, ABS_MIN_FS, 2, 8, true))) return { ...r, note: desc(r) + ' — a word was hyphenated', warn: true };
   return { lines: wrapAll(paras, ABS_MIN_FS, 99, true) || [], fs: ABS_MIN_FS, note: 'Title too long for the frame — shorten it', warn: true };
 }
 
+// the designer's list: every tile on one left edge, rows LIST_PITCH apart, and the selector as wide as its label. Keys, easing and the last
+// move's end are the .aep's. The box's new centre becomes NULL 2's pivot, so it still slides to the frame's centre and grows from there.
+function boardLayout(L, items) {
+  const chosen = items.find(l => l.selected), sel = L['Selector 2'], n2 = L['NULL 2'], K = sel.rectSize.k, x0 = chosen.anchor.s[0];
+  for (const l of items) if (!l.selected) { l.anchor.s[0] = x0; l.dy = (l.slot - SEL_SLOT) * (LIST_PITCH - SPACING); }
+  const text = chosen.label != null ? chosen.label : chosen.item; let w;
+  if (chosen.label != null) { const c = customLabelLayout(text); mctx.font = `${listWeight} ${c.fs}px "IBM Plex Sans"`; w = Math.max(...c.lines.map(s => mctx.measureText(s).width)); }
+  else { mctx.font = `${listWeight} ${LABEL_FS}px "IBM Plex Sans"`; w = mctx.measureText(text).width; }
+  const box = SEL_PAD[0] + CA.items[chosen.item].label.x + w + SEL_PAD[1], h0 = K[1].v[1] - K[0].v[1], w0 = K[1].v[0] - K[0].v[0];
+  const left = chosen.x.s[0] - x0 - SEL_PAD[0], d = sel.x.s[0] - (left + box / 2);   // in NULL 2's units
+  K[0].v = [box - w0, SEL_H - h0]; K[1].v = [box, SEL_H]; K[2].v = [box, SEL_H];
+  sel.x.s[0] -= d; n2.anchor.s[0] -= d; n2.x.k[0].v[0] -= d;
+}
+
 /* ================= timeline ================= */
 const textTpl = AE.layers.find(l => l.name === 'Autonomous ');
 function buildTimeline(subject, title, custom, opening) {
-  const icon = subject === 'Custom' ? (custom && custom.icon) || 'Auto Infra' : subject;
+  const icon = subject === 'Custom' ? (custom && custom.icon) || 'Auto Infra' : subject, raw = !!(custom && custom.raw);   // raw: the .aep's own layout
   const base = AE.layers.filter(l => !['Autonomous ', 'Infrastructure', 'in Action'].includes(l.name)).map(clone);
   const byName = Object.fromEntries(base.map(l => [l.name, l]));
   // item slots: 4 extra slots continue the stack & 2-frame cascade above "Dashboards"
@@ -4728,7 +4746,7 @@ function buildTimeline(subject, title, custom, opening) {
   base.splice(base.indexOf(dash) + 1, 0, ...extras.reverse());
   const slotOrder = ['X4', 'X3', 'X2', 'X1', ...AE_SLOTS];   // top → bottom on screen
   const k0 = SEQ.indexOf(icon);
-  slotOrder.forEach((s, i) => { const l = byName[s]; l.kind = 'item'; l.item = SEQ[((k0 - SEL_SLOT + i) % SEQ.length + SEQ.length) % SEQ.length]; l.selected = i === SEL_SLOT; });
+  slotOrder.forEach((s, i) => { const l = byName[s]; l.kind = 'item'; l.item = SEQ[((k0 - SEL_SLOT + i) % SEQ.length + SEQ.length) % SEQ.length]; l.selected = i === SEL_SLOT; l.slot = i; });
   if (subject === 'Custom') byName[slotOrder[SEL_SLOT]].label = (custom && custom.text) || '';
   for (const l of base) {
     const isItem = l.kind === 'item';
@@ -4752,10 +4770,11 @@ function buildTimeline(subject, title, custom, opening) {
     l.y.k = [{ ...last, t: scrollEnd }, ...exit];
   }
   // title lines from the AE "Autonomous" layer: same eases; 8-frame in-cascade top→bottom, 5-frame out-cascade bottom→top
-  const lay = layoutTitle(title), N = lay.lines.length, fs = lay.fs;
+  if (!raw) boardLayout(byName, slotOrder.map(s => byName[s]));
+  const lay = layoutTitle(title, raw), N = lay.lines.length, fs = lay.fs, BOT = raw ? AE_TITLE.base : BOTTOM_BASELINE;
   const tk = textTpl.y.k, cap = 0.6 * fs;
   const titles = lay.lines.map((text, i) => {
-    const rest = BOTTOM_BASELINE - (N - 1 - i) * fs;
+    const rest = BOT - (N - 1 - i) * fs;
     const tin = 0.85 + i * 8 / 60, tout = sh(4.0 + (N - 1 - i) * 5 / 60);
     const dIn = Math.max(tk[0].v[0] - tk[1].v[0], H + cap + 12 - rest), dOut = Math.max(tk[3].v[0] - tk[2].v[0], H + cap + 12 - rest);
     const k = clone(tk);
@@ -4977,7 +4996,7 @@ function drawFrame(ctx, TL, t, video, opt = {}) {
     if (l.kind === 'null' || !(t >= l.in && t < l.out)) continue;
     if (l.kind === 'title' && opt.hideTitle) continue;
     if (opt.card && (l.kind === 'selector' || l.kind === 'item') && t >= (TL.mediaIn ?? (TL.mediaIn = (TL.order.find(x => x.kind === 'media') || { in: 1e9 }).in))) continue;   // nothing peeks out beside a narrow card
-    let m = world(TL, l, t, cache); const A = (l.kind === 'logo' || l.kind === 'title') && self.FEAT_ANCHOR;
+    let m = world(TL, l, t, cache); if (l.dy) { m = m.slice(); m[5] += l.dy * m[3]; } const A = (l.kind === 'logo' || l.kind === 'title') && self.FEAT_ANCHOR;
     if (A) { m = m.slice(); m[4] -= A.x; m[5] += l.kind === 'title' ? A.y : -A.y; }
     let clipped = false;
     if (morph && (l === selL || l.kind === 'item' && l.selected)) {
@@ -5506,7 +5525,7 @@ function drawCard(ctx, cx, cy, w, h, r, month, k = 1, tc = 0) {
 /* ---------- timeline ---------- */
 function buildTimeline(month, title) {
   const mi = MONTHS.indexOf(month), base = mi < 0 ? new Date().getMonth() : mi, lay = layoutTitle(title), N = lay.lines.length, fs = lay.fs, cap = 0.6 * fs;
-  const F = FEAT.buildTimeline('Auto Infra', Array.from({ length: Math.max(1, N) }, () => 'A').join('\n'), {}, 'original');   // the feature intro with as many title lines
+  const F = FEAT.buildTimeline('Auto Infra', Array.from({ length: Math.max(1, N) }, () => 'A').join('\n'), { raw: true }, 'original');   // the feature intro with as many title lines
   const R = FEAT.probe(F, REST_T), at = t => FEAT.probe(F, t);
   const titles = lay.lines.map((text, i) => {
     const rest = BOTTOM_BASELINE - (N - 1 - i) * LEAD * fs, nm = 'title' + i, rF = R[nm] ? R[nm].m[5] : 0;
