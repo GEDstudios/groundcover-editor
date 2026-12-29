@@ -4552,7 +4552,7 @@ const LG = {   // Gradient: background in design units, list tiles, chosen tile 
 };
 const LN = {   // Neutral: off-white background; icon tiles (item units, from the tile's top-left) and the selector ring (share of the box) carry the colour
   blue:   { stops: [[0.160747, '#2A81FE'], [0.648338, '#C0E0FF'], [0.850962, '#C0E0FF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
-  yellow: { stops: [[0.433904, '#FFEAB4'], [0.827555, '#FFCF11']], tile: [89.8, -68.9, 195.1, 94.7], ring: [0.556, -0.475, 0.701, 0.935] },
+  yellow: { stops: [[0, '#F8DA92'], [1, '#F8DA92']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },   // one flat colour, unlike blue and green
   green:  { stops: [[0.160747, '#005D46'], [0.648338, '#A1DEB5'], [1, '#C0EECF']], tile: [-111.9, -80.7, 250.7, 27.4], ring: [-0.716, -0.552, 0.900, 2.472] },
 };
 const PAPER = '#F9F4F2';
@@ -4570,7 +4570,7 @@ function ringPaint(ctx, w, h) {   // the selector box is centred on its origin
 const cardFill = () => look === 'flat' ? SC().card : '#fff';
 function mediaPaint(ctx, k = 1) { if (look === 'neutral') return PAPER; if (look !== 'gradient') return SC().tile; const m = lg().media || lg().bg; return lin(ctx, m[0], m[1], k); }
 const titleInk = () => look === 'gradient' && lg().light ? '#fff' : INK;
-const logoInk = g => look === 'neutral' || (look === 'gradient' && lg().light) ? ['#fff', INK] : [g.fill, g.vfill];   // the g on a white tile is always ink
+const logoInk = g => look === 'gradient' && lg().light ? ['#fff', INK] : [g.fill, g.vfill];   // ink tile, white g; only Gradient's green and blue turn it round, and the g on a white tile is always ink
 function fillDesign(ctx, p) {   // fill the current path; a gradient is laid out in design units, not the layer's own
   if (typeof p === 'string') { ctx.fillStyle = p; ctx.fill(); return; }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = p; ctx.fill(); ctx.restore();
