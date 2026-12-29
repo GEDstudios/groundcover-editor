@@ -170,6 +170,8 @@ frame matches `build/tpl.mp4` in YUV to within a level.
   framed section on long holds); `"drift": null` turns it off): while zoomed in
   the view pushes in slowly and linearly, slowed on long holds so it never stops, and anchored to any edge of the zoom
   bounds the view rests against. At full screen it holds still (set `"when_full": true` to drift there too).
+  `"drift_max_at": {"1.25": 0.007}` gives the zooms of that size a smaller cap, for a view whose edges sit in narrow gaps
+  between lines of text: check the crop at the start and at the end of the hold.
 - Zoom bounds (`"zoom_bounds": [x0, y0, x1, y1]`, native px): zoomed-in views may use the whole recorded screen, not only
   the 16:9 crop. A Mac screen is taller than 16:9, so the rows below the crop hold real UI.
 - No speaker: `"camera": null` (Cap screen-only) or `"camera": {"none": true}` (re-recorded); the screen is always shown.

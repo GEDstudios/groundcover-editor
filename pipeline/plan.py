@@ -34,6 +34,9 @@ ZU0, ZV0, ZU1, ZV1 = (ZB[0] - CX0) / CW, (ZB[1] - CY0) / CH, (ZB[2] - CX0) / CW,
 #   The older "zoom_drift": <rate> still works.
 _DR = PJ['drift'] if 'drift' in PJ else {'rate': PJ.get('zoom_drift', 0.006)}
 _DR = _DR or {}
+# A view whose edges sit in narrow gaps between lines of text can have a smaller cap of its own, by zoom size:
+#   "drift_max_at": {"1.25": 0.007}
+DRIFT_MAX_AT = {round(float(k), 4): float(v) for k, v in (PJ.get('drift_max_at') or {}).items()}
 DRIFT_RATE, DRIFT_MAX, DRIFT_FULL = float(_DR.get('rate', 0.0)), float(_DR.get('max', 0.02)), bool(_DR.get('when_full', False))
 
 def _starts():
@@ -70,12 +73,13 @@ def _clamp(cu, cv, z):
 
 def _drifted(z, cu, cv, hold, span):
     """The view after drifting for `hold` s of a hold `span` s long. On long holds the rate is slowed so the drift
-    reaches DRIFT_MAX only as the hold ends: the camera never stops. A view resting against an edge of the zoom bounds
+    reaches its cap only as the hold ends: the camera never stops. A view resting against an edge of the zoom bounds
     stays against it, so the push-in never cuts into what that edge was framing."""
     cu, cv = _clamp(cu, cv, z)
     if hold <= 0 or DRIFT_RATE <= 0 or (z <= 1.0001 and not DRIFT_FULL): return z, cu, cv
-    rate = min(DRIFT_RATE, DRIFT_MAX / span) if span > 0 else DRIFT_RATE
-    zd = z * (1.0 + min(rate * hold, DRIFT_MAX))
+    dmax = DRIFT_MAX_AT.get(round(z, 4), DRIFT_MAX)
+    rate = min(DRIFT_RATE, dmax / span) if span > 0 else DRIFT_RATE
+    zd = z * (1.0 + min(rate * hold, dmax))
     h, hd, eps = 0.5 / z, 0.5 / zd, 0.005
     def anchor(c, lo, hi):
         if c - h <= lo + eps and c + h >= hi - eps: return c     # the whole width: push in on the centre

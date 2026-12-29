@@ -6,11 +6,12 @@ Jobs (JSON in ./jobs):
          1/60 s per output frame; the real mouse is moved to the cursor path position of that frame; then a true 4K
          screenshot is taken. Hover states, tooltips and clicks are therefore exactly in sync with the drawn cursor.
          Output: out/<name>/take.mp4 (lossless RGB H.264, 60 fps), cursor.json (Cap format), meta.json.
+         "dry": N rehearses instead: a small JPG every N frames (out/<name>/d000000.jpg ...) and cursor.json, no video.
 Common keys: url, fake_time (ISO, the browser's 'now'), settle, prepare [steps], init_js [..], no_patch.
 Prepare/step kinds: {"click": target} {"hover": target} {"wait": s} {"select_off": true} {"scroll": dy}
 A target is [x, y] or {"text": .., "exact": bool, "nth": n} or {"sel": css, "nth": n}.
 """
-import asyncio, base64, importlib, json, os, shutil, subprocess, time, traceback
+import asyncio, base64, importlib, json, os, re, shutil, subprocess, time, traceback
 from datetime import datetime, timezone
 
 TMP = os.path.expanduser('~/.gc-recorder/tmp')
@@ -59,6 +60,7 @@ async def fresh_context(state, job):
 
 
 ROUTE_LOG = []
+APP_CSS = re.compile(r'^https://static\.groundcover\.com/.*\.css')
 
 
 def load_patches():
@@ -78,6 +80,11 @@ async def install_routes(page, job, capture=None):
                 k in low for k in ('enable', 'disable', 'activate', 'toggle', '/create', '/update', '/delete',
                                    '/apply', '/save', '/upsert', 'mutat'))):
             ROUTE_LOG.append(['blocked-write', req.method, req.url[:160]])
+            await route.fulfill(status=403, body='{"error":"read-only recorder"}', content_type='application/json')
+            return
+        if req.method == 'POST' and '/api/agent/' in low:
+            # Agent Mode: a message, a run or a job would be real work in the tenant
+            ROUTE_LOG.append(['blocked-agent', req.method, req.url[:160]])
             await route.fulfill(status=403, body='{"error":"read-only recorder"}', content_type='application/json')
             return
         try:
@@ -120,6 +127,18 @@ async def install_routes(page, job, capture=None):
                 pass
 
     await page.route('**/api/**', handle)
+
+    async def own_fonts(route):
+        # the app's stylesheet prefers a font installed on this computer (local("IBM Plex Mono")), which then stands in for
+        # every weight, so bold text turns plain: leave only the app's own font files
+        try:
+            resp = await route.fetch()
+            await route.fulfill(response=resp, body=re.sub(r'local\([^)]*\)\s*,\s*', '', await resp.text()))
+        except Exception as e:
+            ROUTE_LOG.append(['css-error', route.request.url[:120], str(e)[:200]])
+            await route.continue_()
+
+    await page.route(APP_CSS, own_fonts)
 
 
 async def resolve(page, target):
@@ -240,9 +259,13 @@ def ffmpeg_bin():
 async def repause(page, dbg, i, ahead=20):
     """pause the (running) fake clock just ahead of the page's current time"""
     from datetime import datetime as _dt, timezone as _tz
-    now_ms = await page.evaluate('() => Math.round(Date.now())')
-    dbg.append(['repause', i, page.url[:120], now_ms])
-    await page.clock.pause_at(_dt.fromtimestamp((int(now_ms) + ahead) / 1000.0, tz=_tz.utc))
+    for k in range(5):      # on a busy computer the page's clock can pass the target first: try again, further ahead
+        now_ms = await page.evaluate('() => Math.round(Date.now())')
+        dbg.append(['repause', i, page.url[:120], now_ms])
+        try:
+            return await page.clock.pause_at(_dt.fromtimestamp((int(now_ms) + ahead * 2 ** k) / 1000.0, tz=_tz.utc))
+        except Exception as e:
+            if 'fast-forward to the past' not in str(e) or k == 4: raise
 
 
 async def run_take(state, name, job):
@@ -256,6 +279,10 @@ async def run_take(state, name, job):
     fdir = os.path.join(TMP, name)
     shutil.rmtree(fdir, ignore_errors=True); os.makedirs(fdir)
     out_dir = os.path.join(here, 'out', name); os.makedirs(out_dir, exist_ok=True)
+    dry = int(job.get('dry') or 0)           # rehearsal: a small picture every `dry` frames, no video
+    if dry:
+        for f in os.listdir(out_dir):        # the last rehearsal's pictures
+            if re.fullmatch(r'd\d{6}\.jpg', f): os.remove(os.path.join(out_dir, f))
     page = await open_page(state, job)
     pending = set()
     page.on('request', lambda r: pending.add(r) if '/api/' in r.url else None)
@@ -374,7 +401,10 @@ async def run_take(state, name, job):
             except Exception as e:
                 dbg.append(['now', i, 'ERR ' + str(e)[:120]])
         fn = os.path.join(fdir, '%06d.png' % i)
-        if last is None or still_run % shot_every == 0 or i == n - 1:
+        if dry:
+            if i % dry == 0:
+                await page.screenshot(path=os.path.join(out_dir, 'd%06d.jpg' % i), type='jpeg', quality=70, scale='css', animations='allow', caret='initial')
+        elif last is None or still_run % shot_every == 0 or i == n - 1:
             await page.screenshot(path=fn, animations='allow', caret='initial')
             last = fn
         else:
@@ -384,6 +414,11 @@ async def run_take(state, name, job):
         if i % 300 == 0:
             log(state, '  %s frame %d/%d  %.1f s' % (name, i, n, time.time() - t0))
     await page.clock.resume()
+    if dry:
+        json.dump({'moves': moves, 'clicks': clicks}, open(os.path.join(out_dir, 'cursor.json'), 'w'))
+        json.dump(dbg + ROUTE_LOG, open(os.path.join(out_dir, 'debug.json'), 'w'), indent=0)
+        shutil.rmtree(fdir, ignore_errors=True)
+        return
     mp4 = os.path.join(out_dir, 'take.mp4')
     cmd = [ffmpeg_bin(), '-v', 'warning', '-y', '-framerate', str(fps), '-i', os.path.join(fdir, '%06d.png'),
            '-c:v', 'libx264rgb', '-qp', '0', '-preset', 'veryfast', '-pix_fmt', 'rgb24', mp4]

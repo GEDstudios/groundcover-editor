@@ -40,6 +40,8 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
    crosses a chart or a hover target that isn't the beat.
 4. **Record**: `python3 make_job.py take t01_A --url URL --path paths/A.json --fake-time ISO`. About 10 s of real time
    per second of take. Pass `--init content.js` for page overrides and `--live` to skip `patches.py`.
+   Add `--dry 30` to rehearse a take first: a small JPG every 30 frames (`out/<name>/d000000.jpg`, ...) and no video,
+   several times faster than the take.
 5. **Check every take before the next**: stills at each beat, `tools/scan_readouts.py` with the beat windows, and
    for an old video's data, `tools/compare_panels.py` on every panel against the original.
 6. Assemble the takes with `../assemble_takes.py` (see the pipeline README) and edit as usual.
@@ -60,8 +62,12 @@ under the cursor the pipeline draws later, at any frame rate the page could mana
   `status` and what was `sent`.
 - Never create, edit or delete anything in the tenant. `impl.py` refuses PUT, PATCH, DELETE and any POST whose path looks
   like a write (enable, disable, toggle, create, update, delete, apply, save, upsert, mutation) with a 403, and logs it as
-  `blocked-write` in the probe's `route_log`. A dialog that would make a change is shown and closed with Cancel, never
-  confirmed. A display-only permission patch (for example `/api/rbac/member`) may open such a dialog for a view-only account.
+  `blocked-write` in the probe's `route_log`. It also refuses every POST under `/api/agent/` (`blocked-agent`), so Agent Mode
+  can't send a message or start a run: show a conversation with page overrides (`--init content.js`). A dialog that would
+  make a change is shown and closed with Cancel, never confirmed. A display-only permission patch (for example
+  `/api/rbac/member`) may open such a dialog for a view-only account.
+- The app's stylesheet names locally installed fonts first. `impl.py` drops those entries, so an IBM Plex Mono installed on
+  the Mac can't replace the app's own bold weight.
 
 ## Notes from the first re-record
 
