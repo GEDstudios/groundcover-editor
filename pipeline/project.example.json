@@ -155,6 +155,6 @@
  "cursor_clock_offset": 0.022,
  "drift": {
   "rate": 0.006,
-  "max": 0.04
+  "max": 0.02
  }
 }

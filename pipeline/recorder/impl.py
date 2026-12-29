@@ -72,12 +72,28 @@ async def install_routes(page, job, capture=None):
 
     async def handle(route):
         req = route.request
+        # read-only guard: the recorder never changes anything in the tenant (enable/save/delete calls are refused)
+        low = req.url.lower().split('?')[0]
+        if req.method in ('PUT', 'PATCH', 'DELETE') or (req.method == 'POST' and any(
+                k in low for k in ('enable', 'disable', 'activate', 'toggle', '/create', '/update', '/delete',
+                                   '/apply', '/save', '/upsert', 'mutat'))):
+            ROUTE_LOG.append(['blocked-write', req.method, req.url[:160]])
+            await route.fulfill(status=403, body='{"error":"read-only recorder"}', content_type='application/json')
+            return
         try:
+            kw = {}
+            if P is not None and hasattr(P, 'request'):
+                # optional request rewrite, e.g. a time shift: query another window than the page asks for
+                r2 = P.request(req.url, req.post_data or '', job)
+                if r2 is not None:
+                    kw = {'url': r2[0]}
+                    if r2[1] is not None:
+                        kw['post_data'] = r2[1]
             try:
-                resp = await route.fetch()
+                resp = await route.fetch(**kw)
             except Exception as e:
                 ROUTE_LOG.append(['fetch-retry', req.url[:120], str(e)[:200]])
-                resp = await route.fetch()
+                resp = await route.fetch(**kw)
             body = await resp.text()
             out = body
             if P is not None:
@@ -86,10 +102,14 @@ async def install_routes(page, job, capture=None):
                 except ValueError:
                     data = None
                 new = P.patch(req.url, req.post_data or '', data, job)
+                if new is None and hasattr(P, 'patch_text'):
+                    t2 = P.patch_text(req.url, req.post_data or '', body, job)
+                    if t2 is not None and t2 != body:
+                        out = t2
                 if new is not None:
                     out = json.dumps(new)
             if capture is not None:
-                capture.append({'url': req.url, 'body': req.post_data, 'resp': body[:200000], 'patched': out != body})
+                capture.append({'url': req.url, 'body': req.post_data, 'resp': body[:200000], 'patched': out != body, 'status': resp.status, 'sent': {k: str(v)[:600] for k, v in kw.items()}})
             await route.fulfill(response=resp, body=out)
         except Exception as e:
             import traceback
@@ -129,6 +149,11 @@ async def run_steps(page, steps):
             x, y = await resolve(page, s['hover'])
             await page.mouse.move(x, y)
             await page.wait_for_timeout(int(s.get('after', 1.0) * 1000))
+        elif 'type' in s:
+            await page.keyboard.type(s['type'], delay=40)
+            if s.get('enter'):
+                await page.keyboard.press('Enter')
+            await page.wait_for_timeout(int(s.get('after', 1.0) * 1000))
         elif 'scroll' in s:
             await page.mouse.wheel(0, s['scroll'])
             await page.wait_for_timeout(1000)
@@ -148,7 +173,7 @@ async def open_page(state, job, capture=None):
         await page.clock.install(time=datetime.fromisoformat(job['fake_time']))
     await install_routes(page, job, capture)
     here = state['here']
-    for js in [open(os.path.join(here, 'canvasfix.js')).read()] + list(job.get('init_js', [])):
+    for js in ([] if job.get('no_canvasfix') else [open(os.path.join(here, 'canvasfix.js')).read()]) + list(job.get('init_js', [])):
         await page.add_init_script(js)
     await page.goto(job['url'], wait_until='domcontentloaded', timeout=90000)
     if '/login' in page.url or 'auth.groundcover' in page.url:
@@ -180,6 +205,7 @@ async def run_probe(state, name, job):
     if job.get('text', True):
         out['text'] = await page.evaluate('() => (document.querySelector("main") || document.body).innerText.slice(0, 20000)')
     out['now'] = await page.evaluate('() => new Date().toString()')
+    out['route_log'] = list(ROUTE_LOG)
     if job.get('calls', True):
         out['calls'] = cap
     os.makedirs(os.path.join(here, 'out'), exist_ok=True)
@@ -256,6 +282,12 @@ async def run_take(state, name, job):
     evals = {}
     for t, js in path.get('evals', []):      # page scripts at exact frames (e.g. open a tooltip on the original's beat)
         evals.setdefault(int(round(t * fps)), []).append(js)
+    keys = {}
+    for t, k in path.get('keys', []):        # keyboard at exact frames: a single character is typed, a name is pressed
+        keys.setdefault(int(round(t * fps)), []).append(k)
+    wheels = {}
+    for t, dy in path.get('wheels', []):     # mouse wheel at exact frames (a scroll spread over frames by paths.scroll)
+        wheels[int(round(t * fps))] = wheels.get(int(round(t * fps)), 0) + dy
     # presses that navigate or fetch: performed with the clock running in real time, like the prepare clicks
     live_press = {}
     if job.get('clicks_load'):
@@ -297,6 +329,15 @@ async def run_take(state, name, job):
             if kind == 'down': await page.mouse.down()
             else: await page.mouse.up()
             clicks.append({'time_ms': t * 1000, 'down': kind == 'down', 'x': cx / VW, 'y': cy / VH})
+        if i in wheels:
+            evented = True
+            await page.mouse.wheel(0, wheels[i])
+            dbg.append(['wheel', i, wheels[i]])
+        for k in keys.get(i, []):
+            evented = True
+            if len(k) == 1: await page.keyboard.type(k)
+            else: await page.keyboard.press(k)
+            dbg.append(['key', i, k])
         for js in evals.get(i, []):
             try:
                 dbg.append(['eval', i, await page.evaluate(js)])

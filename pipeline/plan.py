@@ -30,11 +30,11 @@ ZB = PJ.get('zoom_bounds') or [CX0, CY0, CX0 + CW, CY0 + CH]
 ZU0, ZV0, ZU1, ZV1 = (ZB[0] - CX0) / CW, (ZB[1] - CY0) / CH, (ZB[2] - CX0) / CW, (ZB[3] - CY0) / CH
 # Drift (skill: Plan zooms): while zoomed in, the view pushes in slowly and linearly, about 0.6%/s, at most 4%, slowed on
 # long holds so it never stops; a view resting against an edge stays against it; full screen holds still.
-#   "drift": {"rate": 0.006, "max": 0.04, "when_full": false}   (default when absent);  "drift": null or false = none.
+#   "drift": {"rate": 0.006, "max": 0.02, "when_full": false}   (default when absent);  "drift": null or false = none.
 #   The older "zoom_drift": <rate> still works.
 _DR = PJ['drift'] if 'drift' in PJ else {'rate': PJ.get('zoom_drift', 0.006)}
 _DR = _DR or {}
-DRIFT_RATE, DRIFT_MAX, DRIFT_FULL = float(_DR.get('rate', 0.0)), float(_DR.get('max', 0.04)), bool(_DR.get('when_full', False))
+DRIFT_RATE, DRIFT_MAX, DRIFT_FULL = float(_DR.get('rate', 0.0)), float(_DR.get('max', 0.02)), bool(_DR.get('when_full', False))
 
 def _starts():
     out, acc = [], 0.0

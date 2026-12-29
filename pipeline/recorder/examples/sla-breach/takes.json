@@ -1,0 +1,72 @@
+{
+ "A": {
+  "url": "https://app.groundcover.com/monitors?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&start=now-90m&end=now&filters=%255B%2522Party%2522%252C%2522Shop%2522%252C%2522%25C2%25B7%2522%252C%2522invite-worker%2522%252C%2522SLA%2522%252C%2522Breach%2522%255D",
+  "fake_time": "2026-11-05T17:28:18.000+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/A.json",
+  "init": "post/demo_name.js"
+ },
+ "B": {
+  "url": "https://app.groundcover.com/monitors?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&start=now-90m&end=now&drawers=W1t7ImxhYmVsIjoiUGFydHkgU2hvcCDCtyBpbnZpdGUtd29ya2VyIFNMQSBCcmVhY2giLCJzb3VyY2VzIjp7ImNsdXN0ZXIiOltdLCJlbnYiOltdfSwidHlwZSI6Im1vbml0b3IiLCJpZCI6IjJiYjA4NGI3LWUyN2YtNDJmOS1hYjQyLWQyZjE0MTdkNWM1MSIsInRpbWVSYW5nZSI6eyJzdGFydCI6Im5vdy0xMmgiLCJlbmQiOiJub3cifX0seyJ0eXBlIjoibW9uaXRvcklzc3VlIiwiaWQiOiJhMjI5YjJkMzE3OTZiNDI5IiwibGFiZWwiOiJpbnZpdGUtd29ya2VyIGlzIGJyZWFraW5nIGl0cyAyMDAgbXMgU0xBIiwidGltZVJhbmdlIjp7InN0YXJ0Ijoibm93LTEyaCIsImVuZCI6Im5vdyJ9LCJlbmFibGVGaWx0ZXJzIjpmYWxzZX1dXQ",
+  "fake_time": "2026-11-05T17:28:43.700+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/B.json",
+  "init": "post/demo_name.js"
+ },
+ "C": {
+  "url": "https://app.groundcover.com/monitors?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&drawers=W1t7ImxhYmVsIjoiUGFydHkgU2hvcCDCtyBpbnZpdGUtd29ya2VyIFNMQSBCcmVhY2giLCJzb3VyY2VzIjp7ImNsdXN0ZXIiOltdLCJlbnYiOltdfSwidHlwZSI6Im1vbml0b3IiLCJpZCI6IjJiYjA4NGI3LWUyN2YtNDJmOS1hYjQyLWQyZjE0MTdkNWM1MSIsInRpbWVSYW5nZSI6eyJzdGFydCI6Im5vdy0xMmgiLCJlbmQiOiJub3cifX0seyJ0eXBlIjoibW9uaXRvcklzc3VlIiwiaWQiOiJhMjI5YjJkMzE3OTZiNDI5IiwibGFiZWwiOiJpbnZpdGUtd29ya2VyIGlzIGJyZWFraW5nIGl0cyAyMDAgbXMgU0xBIiwidGltZVJhbmdlIjp7InN0YXJ0IjoiMjAyNi0xMS0wNVQwODoxOTowMC4wMDBaIiwiZW5kIjoiMjAyNi0xMS0wNVQwODoyNjozNy4zMDBaIn0sImVuYWJsZUZpbHRlcnMiOmZhbHNlfV1d",
+  "fake_time": "2026-11-05T17:28:59.400+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/C.json",
+  "init": "post/demo_name.js"
+ },
+ "D": {
+  "url": "https://app.groundcover.com/monitors?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&drawers=W1t7ImxhYmVsIjoiUGFydHkgU2hvcCDCtyBpbnZpdGUtd29ya2VyIFNMQSBCcmVhY2giLCJ0aW1lUmFuZ2UiOnsic3RhcnQiOiJub3ctMTJoIiwiZW5kIjoibm93In0sInNvdXJjZXMiOnsiY2x1c3RlciI6W10sImVudiI6W119LCJ0eXBlIjoibW9uaXRvciIsImlkIjoiMmJiMDg0YjctZTI3Zi00MmY5LWFiNDItZDJmMTQxN2Q1YzUxIn0seyJsYWJlbCI6Imludml0ZS13b3JrZXIgaXMgYnJlYWtpbmcgaXRzIDIwMCBtcyBTTEEiLCJ0aW1lUmFuZ2UiOnsic3RhcnQiOiIyMDI2LTExLTA1VDA4OjE5OjAwLjAwMFoiLCJlbmQiOiIyMDI2LTExLTA1VDA4OjI2OjM3LjMwMFoifSwidHlwZSI6Im1vbml0b3JJc3N1ZSIsImlkIjoiYTIyOWIyZDMxNzk2YjQyOSIsImVuYWJsZUZpbHRlcnMiOmZhbHNlfSx7InR5cGUiOiJ0cmFjZSIsImxhYmVsIjoiR0VUIC8iLCJzcGFuSWQiOiIwOTY0NjBmZDNiMmY0YTVlIiwidGltZSI6IjIwMjYtMTEtMDVUMDg6MjY6MzcuMjIyMjU2MTczWiIsInNvdXJjZSI6ImVCUEYiLCJ0cmFjZUlkIjoiMjZhMDZkNzllNDk3MGFjOTAxMDdjOGM3OTM3NDNiNTUiLCJtb2RlIjoiZHJpbGxkb3duIn1dXQ&start=now-90m&end=now",
+  "fake_time": "2026-11-05T17:29:06.150+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/D.json",
+  "init": "post/demo_name.js"
+ },
+ "E": {
+  "url": "https://app.groundcover.com/traces/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&workload=invite-worker&namespace=party-shop&cluster=full-loop-demo&env=prod&start=now-90m&end=now&selectedTab=infrastructure",
+  "fake_time": "2026-11-05T17:30:00.850+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/E.json",
+  "init": "post/demo_name.js"
+ },
+ "F": {
+  "url": "https://app.groundcover.com/traces/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&workload=invite-worker&namespace=party-shop&cluster=full-loop-demo&env=prod&start=2026-11-05T12%3A00%3A00.000Z&end=2026-11-05T13%3A00%3A00.000Z&selectedTab=auto-infra",
+  "fake_time": "2026-11-05T17:30:27.650+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/F.json",
+  "init": "post/demo_name.js"
+ },
+ "G": {
+  "url": "https://app.groundcover.com/traces/workload-status?backendId=groundcover&tenantUUID=93b46a65-bbef-4500-8c8a-43614041a7c3&workload=invite-worker&namespace=party-shop-auto&cluster=full-loop-demo&env=prod&start=2026-11-05T12%3A00%3A00.000Z&end=2026-11-05T13%3A00%3A00.000Z&selectedTab=auto-infra",
+  "fake_time": "2026-11-05T17:31:04.900+02:00",
+  "viewport": [
+   1664,
+   936
+  ],
+  "path": "paths/G.json",
+  "init": "post/demo_name.js"
+ }
+}
